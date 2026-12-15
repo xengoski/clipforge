@@ -1,0 +1,26 @@
+[package]
+name = "clipforge"
+version = "0.1.0"
+edition = "2021"
+description = "Ultra-light native Linux macOS-inspired universal edit-clip search engine, zero-download libmpv previewer, timestamp trimmer, and drag-out clip tray"
+
+[dependencies]
+gtk4 = { version = "0.9", features = ["v4_12"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "process", "sync", "fs"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "gzip", "brotli", "deflate", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+regex = "1"
+urlencoding = "2"
+dirs = "5"
+rusqlite = "0.32"
+libc = "0.2"
+sha2 = "0.10"
+html-escape = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
