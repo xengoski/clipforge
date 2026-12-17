@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ClipForge
+Comment=Ultra-light macOS-inspired universal edit-clip search engine, zero-download libmpv previewer & trimmer
+Exec=/run/media/hari/games/genral/clipforge/target/release/clipforge
+Icon=video-x-generic
+Terminal=false
+Categories=AudioVideo;Video;AudioVideoEditing;
+Keywords=clips;twixtor;scenepack;edit;video;
