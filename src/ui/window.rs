@@ -1,8 +1,6 @@
 use crate::cache::CacheManager;
 use crate::config::AppConfig;
-use crate::model::{
-    format_timestamp, Category, ClipResult, DurationFilter, SearchModifiers, SearchQuery, SortOrder,
-};
+use crate::model::{Category, ClipResult, DurationFilter, SearchModifiers, SearchQuery, SortOrder};
 use crate::providers::{aggregate_search, build_http_client, filter_clips};
 use crate::ui::card::build_clip_tile;
 use crate::ui::dnd::{attach_file_drag_source, copy_file_to_clipboard, sym_icon};
@@ -11,8 +9,10 @@ use gtk4::gdk;
 use gtk4::glib;
 use gtk4::prelude::*;
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::SystemTime;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ActiveView {
@@ -30,7 +30,14 @@ struct UiState {
     modifiers: SearchModifiers,
     raw_results: Vec<ClipResult>,
     selected_clip_id: Option<String>,
+    tile_width: i32,
+    sidebar_collapsed: bool,
     search_seq: u64,
+}
+
+struct SidebarRowWidgets {
+    label: gtk4::Label,
+    inner: gtk4::Box,
 }
 
 pub fn build_main_window(
@@ -42,9 +49,14 @@ pub fn build_main_window(
     let window = gtk4::ApplicationWindow::builder()
         .application(app)
         .title("ClipForge")
-        .default_width(1360)
+        .default_width(1380)
         .default_height(840)
         .build();
+
+    // Hide GNOME's built-in titlebar so our full-height macOS Finder sidebar starts at y=0
+    let hidden_tb = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+    hidden_tb.set_visible(false);
+    window.set_titlebar(Some(&hidden_tb));
 
     let http = build_http_client();
     let state = Rc::new(RefCell::new(UiState {
@@ -57,23 +69,33 @@ pub fn build_main_window(
         modifiers: SearchModifiers::default(),
         raw_results: vec![],
         selected_clip_id: None,
+        tile_width: 224,
+        sidebar_collapsed: false,
         search_seq: 0,
     }));
 
     // ========================================================================
-    // Pure Custom macOS Titlebar (WindowHandle — zero GTK HeaderBar chrome)
+    // Outer Resizable Paned: Full-Height Finder Sidebar | Main Content + Inspector
     // ========================================================================
-    let title_handle = gtk4::WindowHandle::new();
-    let titlebar = gtk4::CenterBox::new();
-    titlebar.add_css_class("macos-titlebar");
+    let outer_paned = gtk4::Paned::new(gtk4::Orientation::Horizontal);
+    outer_paned.set_shrink_start_child(false);
+    outer_paned.set_resize_start_child(false);
+    outer_paned.set_shrink_end_child(false);
+    outer_paned.set_resize_end_child(true);
+    outer_paned.set_position(212);
 
-    // Left: Traffic lights + Collapsible Sidebar toggle
-    let left_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-    left_bar.set_valign(gtk4::Align::Center);
+    // ========================================================================
+    // Full-Height macOS Finder Sidebar (Traffic lights at top-left, 52px collapsed icon rail!)
+    // ========================================================================
+    let sidebar_pane = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    sidebar_pane.add_css_class("sidebar-pane");
+    sidebar_pane.set_size_request(52, -1);
 
-    let traffic_group = gtk4::Box::new(gtk4::Orientation::Horizontal, 2);
-    traffic_group.add_css_class("traffic-group");
-    traffic_group.set_valign(gtk4::Align::Center);
+    // Top-left macOS traffic lights inside a WindowHandle so top of sidebar drags the window!
+    let traffic_handle = gtk4::WindowHandle::new();
+    let traffic_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+    traffic_bar.add_css_class("traffic-bar");
+    traffic_bar.set_valign(gtk4::Align::Center);
 
     let btn_close = make_traffic("traffic-close");
     let btn_min = make_traffic("traffic-min");
@@ -96,160 +118,117 @@ pub fn build_main_window(
             }
         });
     }
-    traffic_group.append(&btn_close);
-    traffic_group.append(&btn_min);
-    traffic_group.append(&btn_max);
+    traffic_bar.append(&btn_close);
+    traffic_bar.append(&btn_min);
+    traffic_bar.append(&btn_max);
 
-    let sidebar_toggle = gtk4::ToggleButton::new();
-    sidebar_toggle.add_css_class("icon-btn");
-    sidebar_toggle.set_active(true);
-    sidebar_toggle.set_child(Some(&sym_icon("sidebar-show-symbolic", 15)));
-    sidebar_toggle.set_tooltip_text(Some("Toggle Sidebar (Ctrl+\\)"));
+    let tl_spacer = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
+    tl_spacer.set_hexpand(true);
+    traffic_bar.append(&tl_spacer);
 
-    left_bar.append(&traffic_group);
-    left_bar.append(&sidebar_toggle);
-    titlebar.set_start_widget(Some(&left_bar));
+    traffic_handle.set_child(Some(&traffic_bar));
+    sidebar_pane.append(&traffic_handle);
 
-    // Center: Pure macOS Spotlight Search Shell
-    let search_shell = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-    search_shell.add_css_class("search-shell");
-    search_shell.set_valign(gtk4::Align::Center);
-    search_shell.set_size_request(360, 30);
-
-    let search_ic = sym_icon("system-search-symbolic", 14);
-    search_ic.set_opacity(0.48);
-    let search_entry = gtk4::Entry::new();
-    search_entry.add_css_class("search-input");
-    search_entry.set_hexpand(true);
-    search_entry.set_placeholder_text(Some(Category::Universal.placeholder()));
-    let status_spinner = gtk4::Spinner::new();
-    status_spinner.set_valign(gtk4::Align::Center);
-    status_spinner.set_visible(false);
-
-    search_shell.append(&search_ic);
-    search_shell.append(&search_entry);
-    search_shell.append(&status_spinner);
-    titlebar.set_center_widget(Some(&search_shell));
-
-    // Right: Collapsible Inspector Toggle
-    let right_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
-    right_bar.set_valign(gtk4::Align::Center);
-    let inspector_toggle = gtk4::ToggleButton::new();
-    inspector_toggle.add_css_class("icon-btn");
-    inspector_toggle.set_active(true);
-    inspector_toggle.set_child(Some(&sym_icon("sidebar-show-right-symbolic", 15)));
-    inspector_toggle.set_tooltip_text(Some("Toggle Inspector (Ctrl+I)"));
-    right_bar.append(&inspector_toggle);
-    titlebar.set_end_widget(Some(&right_bar));
-
-    title_handle.set_child(Some(&titlebar));
-    window.set_titlebar(Some(&title_handle));
-
-    // ========================================================================
-    // Outer Resizable Paned: Collapsible Sidebar | Workspace
-    // ========================================================================
-    let outer_paned = gtk4::Paned::new(gtk4::Orientation::Horizontal);
-    outer_paned.set_shrink_start_child(true);
-    outer_paned.set_resize_start_child(false);
-    outer_paned.set_shrink_end_child(false);
-    outer_paned.set_resize_end_child(true);
-    outer_paned.set_position(196);
-
-    // Left Collapsible Sidebar (Pure Apple Minimalism — zero temp cache noise)
     let sidebar_scroll = gtk4::ScrolledWindow::new();
     sidebar_scroll.set_hscrollbar_policy(gtk4::PolicyType::Never);
     sidebar_scroll.set_vexpand(true);
-    sidebar_scroll.set_size_request(150, -1);
 
-    let sidebar = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
-    sidebar.add_css_class("sidebar");
+    let sidebar_list = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+    sidebar_list.add_css_class("sidebar-list");
 
+    let fav_caption = gtk4::Label::new(Some("Browse"));
+    fav_caption.add_css_class("sidebar-section");
+    fav_caption.set_xalign(0.0);
+    sidebar_list.append(&fav_caption);
+
+    let mut collapsible_rows: Vec<SidebarRowWidgets> = Vec::new();
     let mut cat_buttons: Vec<(Category, gtk4::Button)> = Vec::new();
     for &cat in Category::ALL {
-        let btn = make_nav_button(cat.label());
+        let (btn, rw) = make_sidebar_nav(category_icon(cat), cat.label());
         if cat == Category::Universal {
             btn.add_css_class("active");
         }
-        sidebar.append(&btn);
+        sidebar_list.append(&btn);
+        collapsible_rows.push(rw);
         cat_buttons.push((cat, btn));
     }
 
-    let side_sep = gtk4::Separator::new(gtk4::Orientation::Horizontal);
-    side_sep.add_css_class("hairline");
-    side_sep.set_margin_top(10);
-    side_sep.set_margin_bottom(6);
-    sidebar.append(&side_sep);
+    let loc_caption = gtk4::Label::new(Some("Device"));
+    loc_caption.add_css_class("sidebar-section");
+    loc_caption.set_xalign(0.0);
+    sidebar_list.append(&loc_caption);
 
-    // Clean Downloads / Library View Button
-    let downloads_btn = gtk4::Button::new();
-    downloads_btn.add_css_class("nav-item");
-    let dl_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-    dl_row.append(&sym_icon("folder-download-symbolic", 14));
-    let dl_lbl = gtk4::Label::new(Some("Downloads"));
-    dl_lbl.set_hexpand(true);
-    dl_lbl.set_xalign(0.0);
+    // Real ~/Downloads folder view!
+    let (downloads_btn, dl_rw) = make_sidebar_nav("folder-download-symbolic", "Downloads");
     let dl_count_lbl = gtk4::Label::new(None);
-    dl_count_lbl.add_css_class("nav-count");
-    dl_row.append(&dl_lbl);
-    dl_row.append(&dl_count_lbl);
-    downloads_btn.set_child(Some(&dl_row));
-    sidebar.append(&downloads_btn);
+    dl_count_lbl.add_css_class("side-count");
+    dl_rw.inner.append(&dl_count_lbl);
+    sidebar_list.append(&downloads_btn);
+    collapsible_rows.push(dl_rw);
 
-    // Dynamic Sources List (hidden until a search populates it)
+    // Sources section (visible when expanded & search has hits)
     let sources_caption = gtk4::Label::new(Some("Sources"));
-    sources_caption.add_css_class("section-caption");
+    sources_caption.add_css_class("sidebar-section");
     sources_caption.set_xalign(0.0);
     sources_caption.set_visible(false);
-    sidebar.append(&sources_caption);
+    sidebar_list.append(&sources_caption);
 
     let provider_stats_box = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
-    sidebar.append(&provider_stats_box);
+    sidebar_list.append(&provider_stats_box);
 
-    sidebar_scroll.set_child(Some(&sidebar));
-    outer_paned.set_start_child(Some(&sidebar_scroll));
+    sidebar_scroll.set_child(Some(&sidebar_list));
+    sidebar_pane.append(&sidebar_scroll);
+    outer_paned.set_start_child(Some(&sidebar_pane));
 
     // ========================================================================
-    // Inner Resizable Paned: Center Browser | Right Inspector
+    // Right Side: Finder Unified Toolbar + Inner Resizable Paned + Bottom Status Bar
     // ========================================================================
-    let inner_paned = gtk4::Paned::new(gtk4::Orientation::Horizontal);
-    inner_paned.set_shrink_start_child(false);
-    inner_paned.set_resize_start_child(true);
-    inner_paned.set_shrink_end_child(true);
-    inner_paned.set_resize_end_child(false);
-    inner_paned.set_position(760);
+    let right_root = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    right_root.add_css_class("content-root");
+    right_root.set_hexpand(true);
+    right_root.set_vexpand(true);
 
-    // Center Stack: Browse Grid vs Downloads Library
-    let center_vbox = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-    center_vbox.set_hexpand(true);
-    center_vbox.set_vexpand(true);
+    // Unified macOS Finder Floating Toolbar (draggable via WindowHandle!)
+    let tb_handle = gtk4::WindowHandle::new();
+    let finder_tb = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    finder_tb.add_css_class("finder-toolbar");
 
-    // Single-Line macOS Sub-Toolbar: Segmented Control + Filters Popover + Sort Popover
-    let toolbar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-    toolbar.add_css_class("toolbar-strip");
+    // Sidebar Rail Collapse Toggle (collapses to 52px icon rail, never fully hides!)
+    let sidebar_toggle = gtk4::ToggleButton::new();
+    sidebar_toggle.add_css_class("pill-icon-btn");
+    sidebar_toggle.set_active(true);
+    sidebar_toggle.set_child(Some(&sym_icon("sidebar-show-symbolic", 14)));
+    sidebar_toggle.set_tooltip_text(Some("Toggle Sidebar (Ctrl+\\)"));
 
-    // macOS Segmented Control: All | Twixtor | Raw | Scenepack
-    let seg_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 2);
-    seg_box.add_css_class("segmented");
-    let seg_all = make_seg("All", true);
-    let seg_twixtor = make_seg("Twixtor", false);
-    let seg_raw = make_seg("Raw", false);
-    let seg_pack = make_seg("Scenepack", false);
-    seg_twixtor.set_group(Some(&seg_all));
-    seg_raw.set_group(Some(&seg_all));
-    seg_pack.set_group(Some(&seg_all));
-    seg_box.append(&seg_all);
-    seg_box.append(&seg_twixtor);
-    seg_box.append(&seg_raw);
-    seg_box.append(&seg_pack);
-    toolbar.append(&seg_box);
+    let view_title = gtk4::Label::new(Some("All"));
+    view_title.add_css_class("view-title");
+
+    finder_tb.append(&sidebar_toggle);
+    finder_tb.append(&view_title);
 
     let tb_spacer = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
     tb_spacer.set_hexpand(true);
-    toolbar.append(&tb_spacer);
+    finder_tb.append(&tb_spacer);
 
-    // Compact macOS Filters Popover Button
+    // macOS Glass Pill Segmented Control: All | Twixtor | Raw | Scenepack
+    let seg_capsule = gtk4::Box::new(gtk4::Orientation::Horizontal, 2);
+    seg_capsule.add_css_class("glass-pill");
+    let seg_all = make_seg_pill("All", true);
+    let seg_twixtor = make_seg_pill("Twixtor", false);
+    let seg_raw = make_seg_pill("Raw", false);
+    let seg_pack = make_seg_pill("Scenepack", false);
+    seg_twixtor.set_group(Some(&seg_all));
+    seg_raw.set_group(Some(&seg_all));
+    seg_pack.set_group(Some(&seg_all));
+    seg_capsule.append(&seg_all);
+    seg_capsule.append(&seg_twixtor);
+    seg_capsule.append(&seg_raw);
+    seg_capsule.append(&seg_pack);
+    finder_tb.append(&seg_capsule);
+
+    // Filters Glass Pill MenuButton
     let filter_mb = gtk4::MenuButton::new();
-    filter_mb.add_css_class("subtle-btn");
+    filter_mb.add_css_class("pill-icon-btn");
     let filter_btn_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 5);
     filter_btn_box.append(&sym_icon("preferences-other-symbolic", 13));
     let filter_btn_lbl = gtk4::Label::new(Some("Filters"));
@@ -257,72 +236,69 @@ pub fn build_main_window(
     filter_mb.set_child(Some(&filter_btn_box));
 
     let filter_pop = gtk4::Popover::new();
-    filter_pop.add_css_class("filter-popover");
-    let pop_body = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
-    pop_body.set_size_request(230, -1);
+    let pop_body = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
+    pop_body.set_size_request(220, -1);
 
-    // Quality checkboxes inside Popover
-    let lbl_q = gtk4::Label::new(Some("Quality & Format"));
-    lbl_q.add_css_class("pop-label");
+    let lbl_q = gtk4::Label::new(Some("Quality"));
+    lbl_q.add_css_class("menu-caption");
     lbl_q.set_xalign(0.0);
     pop_body.append(&lbl_q);
 
-    let chk_4k = make_pop_check("4K only");
-    let chk_1080 = make_pop_check("1080p or higher");
-    let chk_60 = make_pop_check("60fps+");
-    let chk_vert = make_pop_check("Vertical (9:16)");
-    let chk_wide = make_pop_check("Widescreen (16:9)");
+    let chk_4k = make_menu_check("4K only");
+    let chk_1080 = make_menu_check("1080p or higher");
+    let chk_60 = make_menu_check("60fps+");
+    let chk_vert = make_menu_check("Vertical (9:16)");
+    let chk_wide = make_menu_check("Widescreen (16:9)");
     pop_body.append(&chk_4k);
     pop_body.append(&chk_1080);
     pop_body.append(&chk_60);
     pop_body.append(&chk_vert);
     pop_body.append(&chk_wide);
 
-    let lbl_s = gtk4::Label::new(Some("Clip Options"));
-    lbl_s.add_css_class("pop-label");
+    let lbl_s = gtk4::Label::new(Some("Options"));
+    lbl_s.add_css_class("menu-caption");
     lbl_s.set_xalign(0.0);
     pop_body.append(&lbl_s);
 
-    let chk_sakuga = make_pop_check("Sakuga");
-    let chk_nosubs = make_pop_check("No subtitles");
-    let chk_stream = make_pop_check("Streamable only");
+    let chk_sakuga = make_menu_check("Sakuga");
+    let chk_nosubs = make_menu_check("No subtitles");
+    let chk_stream = make_menu_check("Streamable only");
     pop_body.append(&chk_sakuga);
     pop_body.append(&chk_nosubs);
     pop_body.append(&chk_stream);
 
-    // Length segmented mini-buttons inside Popover
     let lbl_d = gtk4::Label::new(Some("Length"));
-    lbl_d.add_css_class("pop-label");
+    lbl_d.add_css_class("menu-caption");
     lbl_d.set_xalign(0.0);
     pop_body.append(&lbl_d);
 
-    let dur_grid = gtk4::Box::new(gtk4::Orientation::Horizontal, 2);
-    dur_grid.add_css_class("segmented");
-    let dur_any = make_seg("Any", true);
-    let dur_short = make_seg("<30s", false);
-    let dur_med = make_seg("3m", false);
-    let dur_pack = make_seg("3m+", false);
+    let dur_pill = gtk4::Box::new(gtk4::Orientation::Horizontal, 2);
+    dur_pill.add_css_class("glass-pill");
+    let dur_any = make_seg_pill("Any", true);
+    let dur_short = make_seg_pill("<30s", false);
+    let dur_med = make_seg_pill("3m", false);
+    let dur_pack = make_seg_pill("3m+", false);
     dur_short.set_group(Some(&dur_any));
     dur_med.set_group(Some(&dur_any));
     dur_pack.set_group(Some(&dur_any));
-    dur_grid.append(&dur_any);
-    dur_grid.append(&dur_short);
-    dur_grid.append(&dur_med);
-    dur_grid.append(&dur_pack);
-    pop_body.append(&dur_grid);
+    dur_pill.append(&dur_any);
+    dur_pill.append(&dur_short);
+    dur_pill.append(&dur_med);
+    dur_pill.append(&dur_pack);
+    pop_body.append(&dur_pill);
 
     let reset_btn = gtk4::Button::with_label("Reset Filters");
-    reset_btn.add_css_class("secondary-action");
+    reset_btn.add_css_class("sec-btn");
     reset_btn.set_margin_top(6);
     pop_body.append(&reset_btn);
 
     filter_pop.set_child(Some(&pop_body));
     filter_mb.set_popover(Some(&filter_pop));
-    toolbar.append(&filter_mb);
+    finder_tb.append(&filter_mb);
 
-    // Compact macOS Sort Popover MenuButton (zero GTK DropDown!)
+    // Sort Glass Pill MenuButton
     let sort_mb = gtk4::MenuButton::new();
-    sort_mb.add_css_class("subtle-btn");
+    sort_mb.add_css_class("pill-icon-btn");
     let sort_btn_lbl = gtk4::Label::new(Some("Relevance"));
     let sort_btn_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 5);
     sort_btn_box.append(&sort_btn_lbl);
@@ -330,38 +306,90 @@ pub fn build_main_window(
     sort_mb.set_child(Some(&sort_btn_box));
 
     let sort_pop = gtk4::Popover::new();
-    sort_pop.add_css_class("filter-popover");
     let sort_list = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
     sort_pop.set_child(Some(&sort_list));
     sort_mb.set_popover(Some(&sort_pop));
-    toolbar.append(&sort_mb);
+    finder_tb.append(&sort_mb);
 
-    center_vbox.append(&toolbar);
+    // Compact Finder-Style Search Capsule on the right (matching Screenshot 1!)
+    let search_capsule = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    search_capsule.add_css_class("search-capsule");
+    search_capsule.set_size_request(230, 28);
+    let search_ic = sym_icon("system-search-symbolic", 13);
+    search_ic.set_opacity(0.55);
+    let search_entry = gtk4::Entry::new();
+    search_entry.add_css_class("search-field");
+    search_entry.set_hexpand(true);
+    search_entry.set_placeholder_text(Some("Search"));
+    let status_spinner = gtk4::Spinner::new();
+    status_spinner.set_valign(gtk4::Align::Center);
+    status_spinner.set_visible(false);
+    search_capsule.append(&search_ic);
+    search_capsule.append(&search_entry);
+    search_capsule.append(&status_spinner);
+    finder_tb.append(&search_capsule);
 
-    // Main Content Stack (Browse FlowBox vs Downloads List)
+    // Open ~/Downloads Folder button (only visible in Downloads view)
+    let open_dl_folder_btn = gtk4::Button::new();
+    open_dl_folder_btn.add_css_class("pill-icon-btn");
+    let odf_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 5);
+    odf_box.append(&sym_icon("folder-open-symbolic", 13));
+    odf_box.append(&gtk4::Label::new(Some("Open Folder")));
+    open_dl_folder_btn.set_child(Some(&odf_box));
+    open_dl_folder_btn.set_visible(false);
+    open_dl_folder_btn.connect_clicked(|_| {
+        let dir = device_downloads_dir();
+        let _ = std::process::Command::new("xdg-open").arg(&dir).spawn();
+    });
+    finder_tb.append(&open_dl_folder_btn);
+
+    // Inspector Toggle Glass Pill
+    let inspector_toggle = gtk4::ToggleButton::new();
+    inspector_toggle.add_css_class("pill-icon-btn");
+    inspector_toggle.set_active(true);
+    inspector_toggle.set_child(Some(&sym_icon("sidebar-show-right-symbolic", 14)));
+    inspector_toggle.set_tooltip_text(Some("Toggle Inspector (Ctrl+I)"));
+    finder_tb.append(&inspector_toggle);
+
+    tb_handle.set_child(Some(&finder_tb));
+    right_root.append(&tb_handle);
+
+    // ========================================================================
+    // Inner Resizable Paned: Multi-Column Browser / Downloads | Right Inspector
+    // ========================================================================
+    let inner_paned = gtk4::Paned::new(gtk4::Orientation::Horizontal);
+    inner_paned.set_shrink_start_child(false);
+    inner_paned.set_resize_start_child(true);
+    inner_paned.set_shrink_end_child(true);
+    inner_paned.set_resize_end_child(false);
+    inner_paned.set_vexpand(true);
+    inner_paned.set_position(760);
+
     let center_stack = gtk4::Stack::new();
     center_stack.set_vexpand(true);
     center_stack.set_hexpand(true);
 
-    // Browse Scroller + Responsive Borderless Tile Grid
+    // Multi-Column Media Grid (Fixed-Width Tiles -> Always 3-5 Crisp Columns!)
     let browse_scroll = gtk4::ScrolledWindow::new();
     browse_scroll.set_vexpand(true);
     browse_scroll.set_hexpand(true);
+    browse_scroll.set_hscrollbar_policy(gtk4::PolicyType::Never);
 
     let flow = gtk4::FlowBox::new();
     flow.set_valign(gtk4::Align::Start);
+    flow.set_halign(gtk4::Align::Fill);
     flow.set_selection_mode(gtk4::SelectionMode::None);
-    flow.set_column_spacing(14);
-    flow.set_row_spacing(18);
-    flow.set_margin_start(16);
-    flow.set_margin_end(16);
-    flow.set_margin_top(16);
-    flow.set_margin_bottom(16);
-    flow.set_min_children_per_line(1);
-    flow.set_max_children_per_line(5);
-    flow.set_homogeneous(true);
+    flow.set_column_spacing(10);
+    flow.set_row_spacing(16);
+    flow.set_margin_start(14);
+    flow.set_margin_end(14);
+    flow.set_margin_top(14);
+    flow.set_margin_bottom(14);
+    flow.set_min_children_per_line(2);
+    flow.set_max_children_per_line(8);
+    flow.set_homogeneous(false);
 
-    // Pure Empty Initial State
+    // Quiet Empty Browse State
     let empty_browse = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
     empty_browse.set_valign(gtk4::Align::Center);
     empty_browse.set_halign(gtk4::Align::Center);
@@ -379,35 +407,60 @@ pub fn build_main_window(
     browse_stack.add_named(&browse_scroll, Some("grid"));
     browse_stack.set_visible_child_name("empty");
 
-    // Downloads / Saved Clips View
+    // Device ~/Downloads Folder Browser
     let dl_scroll = gtk4::ScrolledWindow::new();
     dl_scroll.set_vexpand(true);
     dl_scroll.set_hexpand(true);
-    let dl_list_box = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
+    let dl_list_box = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
     dl_list_box.set_margin_start(16);
     dl_list_box.set_margin_end(16);
-    dl_list_box.set_margin_top(16);
-    dl_list_box.set_margin_bottom(16);
+    dl_list_box.set_margin_top(14);
+    dl_list_box.set_margin_bottom(14);
     dl_scroll.set_child(Some(&dl_list_box));
 
     center_stack.add_named(&browse_stack, Some("browse"));
     center_stack.add_named(&dl_scroll, Some("downloads"));
     center_stack.set_visible_child_name("browse");
-    center_vbox.append(&center_stack);
 
-    inner_paned.set_start_child(Some(&center_vbox));
+    // Bottom Finder Status Bar (Item count centered + Tile Zoom Slider on right — matching Screenshot 1!)
+    let center_col = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    center_col.set_hexpand(true);
+    center_col.set_vexpand(true);
+    center_col.append(&center_stack);
+
+    let status_bar = gtk4::CenterBox::new();
+    status_bar.add_css_class("status-bar");
+    let status_lbl = gtk4::Label::new(Some("0 items"));
+    status_lbl.add_css_class("status-text");
+    status_bar.set_center_widget(Some(&status_lbl));
+
+    let zoom_slider = gtk4::Scale::with_range(gtk4::Orientation::Horizontal, 160.0, 320.0, 8.0);
+    zoom_slider.add_css_class("zoom-slider");
+    zoom_slider.set_draw_value(false);
+    zoom_slider.set_value(224.0);
+    zoom_slider.set_size_request(96, -1);
+    zoom_slider.set_valign(gtk4::Align::Center);
+    zoom_slider.set_tooltip_text(Some("Thumbnail Size"));
+    status_bar.set_end_widget(Some(&zoom_slider));
+    center_col.append(&status_bar);
+
+    inner_paned.set_start_child(Some(&center_col));
 
     // ========================================================================
-    // Downloads Refresh Closure + Right Inspector
+    // Right QuickTime-Style Inspector
     // ========================================================================
     let preview_slot: Rc<RefCell<Option<PreviewPanel>>> = Rc::new(RefCell::new(None));
     let refresh_downloads: Rc<dyn Fn()> = {
         let box_c = dl_list_box.clone();
-        let cache_c = cache.clone();
-        let count_c = dl_count_lbl.clone();
+        let cnt_c = dl_count_lbl.clone();
+        let st_lbl = status_lbl.clone();
+        let st_ref = state.clone();
         let ps = preview_slot.clone();
         Rc::new(move || {
-            populate_downloads_view(&box_c, &cache_c, &count_c, ps.clone());
+            let count = populate_device_downloads(&box_c, &cnt_c, ps.clone());
+            if st_ref.borrow().view == ActiveView::Downloads {
+                st_lbl.set_text(&format!("{count} items in Downloads"));
+            }
         })
     };
 
@@ -422,45 +475,88 @@ pub fn build_main_window(
     preview.root.set_size_request(280, -1);
     inner_paned.set_end_child(Some(&preview.root));
 
-    outer_paned.set_end_child(Some(&inner_paned));
-    window.set_child(Some(&outer_paned));
+    right_root.append(&inner_paned);
+    outer_paned.set_end_child(Some(&right_root));
+
+    let app_shell = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    app_shell.add_css_class("app-shell");
+    app_shell.set_overflow(gtk4::Overflow::Hidden);
+    app_shell.set_hexpand(true);
+    app_shell.set_vexpand(true);
+    app_shell.append(&outer_paned);
+    window.set_child(Some(&app_shell));
 
     refresh_downloads();
 
     // ========================================================================
-    // Collapsible Sidebar & Inspector Toggles (remember last divider width!)
+    // Collapsible Sidebar -> 52px Icon Rail (NEVER fully disappears!)
     // ========================================================================
     {
-        let sb = sidebar_scroll.clone();
+        let st = state.clone();
+        let sp = sidebar_pane.clone();
         let op = outer_paned.clone();
-        let last_pos = Rc::new(RefCell::new(196i32));
+        let fav_c = fav_caption.clone();
+        let loc_c = loc_caption.clone();
+        let src_c = sources_caption.clone();
+        let prov_b = provider_stats_box.clone();
+        let dl_cnt = dl_count_lbl.clone();
+        let tl_b = traffic_bar.clone();
+        let rows = Rc::new(collapsible_rows);
+        let last_width = Rc::new(RefCell::new(212i32));
+
         sidebar_toggle.connect_toggled(move |btn| {
-            if btn.is_active() {
-                sb.set_visible(true);
-                op.set_position((*last_pos.borrow()).max(160));
-            } else {
-                let p = op.position();
-                if p > 80 {
-                    *last_pos.borrow_mut() = p;
+            let expanded = btn.is_active();
+            st.borrow_mut().sidebar_collapsed = !expanded;
+            if expanded {
+                sp.remove_css_class("collapsed");
+                fav_c.set_visible(true);
+                loc_c.set_visible(true);
+                dl_cnt.set_visible(true);
+                let has_prov = prov_b.first_child().is_some();
+                src_c.set_visible(has_prov);
+                prov_b.set_visible(true);
+                tl_b.set_halign(gtk4::Align::Fill);
+                for r in rows.iter() {
+                    r.label.set_visible(true);
+                    r.inner.set_halign(gtk4::Align::Fill);
                 }
-                sb.set_visible(false);
+                op.set_position((*last_width.borrow()).max(180));
+            } else {
+                let cur = op.position();
+                if cur > 110 {
+                    *last_width.borrow_mut() = cur;
+                }
+                sp.add_css_class("collapsed");
+                fav_c.set_visible(false);
+                loc_c.set_visible(false);
+                src_c.set_visible(false);
+                prov_b.set_visible(false);
+                dl_cnt.set_visible(false);
+                tl_b.set_halign(gtk4::Align::Center);
+                for r in rows.iter() {
+                    r.label.set_visible(false);
+                    r.inner.set_halign(gtk4::Align::Center);
+                }
+                op.set_position(56);
             }
         });
     }
+
+    // Collapsible Inspector Toggle
     {
         let insp = preview.root.clone();
         let ip = inner_paned.clone();
-        let last_width = Rc::new(RefCell::new(400i32));
+        let last_w = Rc::new(RefCell::new(390i32));
         inspector_toggle.connect_toggled(move |btn| {
             if btn.is_active() {
                 insp.set_visible(true);
                 let total = ip.width().max(800);
-                ip.set_position((total - *last_width.borrow()).max(320));
+                ip.set_position((total - *last_w.borrow()).max(360));
             } else {
                 let total = ip.width();
                 let w = total - ip.position();
                 if w > 180 {
-                    *last_width.borrow_mut() = w;
+                    *last_w.borrow_mut() = w;
                 }
                 insp.set_visible(false);
             }
@@ -468,9 +564,9 @@ pub fn build_main_window(
     }
 
     // ========================================================================
-    // Render Filtered Results Grid
+    // Render Multi-Column Grid + Status Bar
     // ========================================================================
-    let update_filter_indicator = {
+    let update_filter_badge = {
         let st = state.clone();
         let mb = filter_mb.clone();
         let lbl = filter_btn_lbl.clone();
@@ -501,18 +597,19 @@ pub fn build_main_window(
         let flow_c = flow.clone();
         let bstack = browse_stack.clone();
         let eb_l = eb_lbl.clone();
+        let st_lbl = status_lbl.clone();
         let http_c = http.clone();
         let rt_c = rt.clone();
         let preview_c = preview.clone();
         let insp_toggle = inspector_toggle.clone();
-        let ufi = update_filter_indicator.clone();
+        let ufb = update_filter_badge.clone();
 
         Rc::new(move || {
-            ufi();
+            ufb();
             while let Some(child) = flow_c.first_child() {
                 flow_c.remove(&child);
             }
-            let (filtered, total, cat, sel_id) = {
+            let (filtered, total, cat, sel_id, tw) = {
                 let s = st.borrow();
                 let f = filter_clips(
                     &s.raw_results,
@@ -522,8 +619,24 @@ pub fn build_main_window(
                     s.dur_filter,
                     s.sort,
                 );
-                (f, s.raw_results.len(), s.category, s.selected_clip_id.clone())
+                (
+                    f,
+                    s.raw_results.len(),
+                    s.category,
+                    s.selected_clip_id.clone(),
+                    s.tile_width,
+                )
             };
+
+            if st.borrow().view == ActiveView::Browse {
+                if total == 0 {
+                    st_lbl.set_text("0 items");
+                } else if filtered.len() == total {
+                    st_lbl.set_text(&format!("{} items", filtered.len()));
+                } else {
+                    st_lbl.set_text(&format!("{} of {} items", filtered.len(), total));
+                }
+            }
 
             if filtered.is_empty() {
                 eb_l.set_text(if total == 0 {
@@ -559,7 +672,14 @@ pub fn build_main_window(
 
             for clip in filtered {
                 let is_sel = sel_id.as_deref() == Some(clip.id.as_str());
-                let tile = build_clip_tile(clip, is_sel, http_c.clone(), rt_c.clone(), on_sel.clone());
+                let tile = build_clip_tile(
+                    clip,
+                    tw,
+                    is_sel,
+                    http_c.clone(),
+                    rt_c.clone(),
+                    on_sel.clone(),
+                );
                 if is_sel {
                     *active_tile.borrow_mut() = Some(tile.clone());
                 }
@@ -568,10 +688,31 @@ pub fn build_main_window(
         })
     };
 
+    // Finder Bottom-Right Zoom Slider -> live resizes grid thumbnails!
+    {
+        let st = state.clone();
+        let rd = render_grid.clone();
+        zoom_slider.connect_value_changed(move |sc| {
+            let new_w = sc.value().round() as i32;
+            let changed = {
+                let mut s = st.borrow_mut();
+                if (s.tile_width - new_w).abs() >= 8 {
+                    s.tile_width = new_w;
+                    !s.raw_results.is_empty()
+                } else {
+                    false
+                }
+            };
+            if changed {
+                rd();
+            }
+        });
+    }
+
     // Populate Sort Popover
     for &ord in SortOrder::ALL {
         let b = gtk4::Button::with_label(ord.label());
-        b.add_css_class("pop-row");
+        b.add_css_class("menu-row");
         if let Some(l) = b.child().and_downcast::<gtk4::Label>() {
             l.set_xalign(0.0);
         }
@@ -604,7 +745,12 @@ pub fn build_main_window(
         let src_cap = sources_caption.clone();
         let render = render_grid.clone();
         let cstack = center_stack.clone();
-        let tb = toolbar.clone();
+        let seg_c = seg_capsule.clone();
+        let f_mb = filter_mb.clone();
+        let s_mb = sort_mb.clone();
+        let odf = open_dl_folder_btn.clone();
+        let zm = zoom_slider.clone();
+        let vt = view_title.clone();
         let dl_b = downloads_btn.clone();
         let cats = all_cat_btns.clone();
 
@@ -613,7 +759,6 @@ pub fn build_main_window(
             if text.is_empty() {
                 return;
             }
-            // Switch back to Browse view if user searched from Downloads
             {
                 let mut s = st.borrow_mut();
                 s.view = ActiveView::Browse;
@@ -627,8 +772,13 @@ pub fn build_main_window(
                     }
                 }
             }
+            vt.set_text(&text);
             cstack.set_visible_child_name("browse");
-            tb.set_visible(true);
+            seg_c.set_visible(true);
+            f_mb.set_visible(true);
+            s_mb.set_visible(true);
+            zm.set_visible(true);
+            odf.set_visible(false);
 
             let (seq, query) = {
                 let mut s = st.borrow_mut();
@@ -671,17 +821,18 @@ pub fn build_main_window(
                 while let Some(ch) = stats_done.first_child() {
                     stats_done.remove(&ch);
                 }
-                cap_done.set_visible(!outcome.provider_stats.is_empty());
+                let collapsed = st_done.borrow().sidebar_collapsed;
+                cap_done.set_visible(!collapsed && !outcome.provider_stats.is_empty());
 
                 for (name, n) in &outcome.provider_stats {
                     let btn = gtk4::Button::new();
-                    btn.add_css_class("nav-item");
-                    let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+                    btn.add_css_class("side-item");
+                    let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
                     let l1 = gtk4::Label::new(Some(name));
                     l1.set_hexpand(true);
                     l1.set_xalign(0.0);
                     let l2 = gtk4::Label::new(Some(&n.to_string()));
-                    l2.add_css_class("nav-count");
+                    l2.add_css_class("side-count");
                     row.append(&l1);
                     row.append(&l2);
                     btn.set_child(Some(&row));
@@ -725,16 +876,22 @@ pub fn build_main_window(
         search_entry.connect_activate(move |_| ts());
     }
 
-    // Wire Category Sidebar Buttons
+    // Wire Category Buttons
     for (cat, btn) in all_cat_btns.iter() {
         let cat_val = *cat;
         let btns_ref = all_cat_btns.clone();
         let dl_b = downloads_btn.clone();
         let st = state.clone();
         let entry = search_entry.clone();
+        let vt = view_title.clone();
         let ts = trigger_search.clone();
         let cstack = center_stack.clone();
-        let tb = toolbar.clone();
+        let seg_c = seg_capsule.clone();
+        let f_mb = filter_mb.clone();
+        let s_mb = sort_mb.clone();
+        let odf = open_dl_folder_btn.clone();
+        let zm = zoom_slider.clone();
+        let rd = render_grid.clone();
         btn.connect_clicked(move |_| {
             dl_b.remove_css_class("active");
             for (c, b) in btns_ref.iter() {
@@ -750,20 +907,32 @@ pub fn build_main_window(
                 s.category = cat_val;
             }
             cstack.set_visible_child_name("browse");
-            tb.set_visible(true);
+            seg_c.set_visible(true);
+            f_mb.set_visible(true);
+            s_mb.set_visible(true);
+            zm.set_visible(true);
+            odf.set_visible(false);
             entry.set_placeholder_text(Some(cat_val.placeholder()));
-            if !entry.text().trim().is_empty() {
+            if entry.text().trim().is_empty() {
+                vt.set_text(cat_val.label());
+                rd();
+            } else {
                 ts();
             }
         });
     }
 
-    // Wire Downloads Sidebar Button
+    // Wire Real Device ~/Downloads Sidebar Button
     {
         let btns_ref = all_cat_btns.clone();
         let st = state.clone();
         let cstack = center_stack.clone();
-        let tb = toolbar.clone();
+        let vt = view_title.clone();
+        let seg_c = seg_capsule.clone();
+        let f_mb = filter_mb.clone();
+        let s_mb = sort_mb.clone();
+        let odf = open_dl_folder_btn.clone();
+        let zm = zoom_slider.clone();
         let rf = refresh_downloads.clone();
         downloads_btn.connect_clicked(move |b| {
             for (_, cb) in btns_ref.iter() {
@@ -771,13 +940,18 @@ pub fn build_main_window(
             }
             b.add_css_class("active");
             st.borrow_mut().view = ActiveView::Downloads;
-            tb.set_visible(false);
+            vt.set_text("Downloads");
+            seg_c.set_visible(false);
+            f_mb.set_visible(false);
+            s_mb.set_visible(false);
+            zm.set_visible(false);
+            odf.set_visible(true);
             rf();
             cstack.set_visible_child_name("downloads");
         });
     }
 
-    // Wire Segmented Control (All | Twixtor | Raw | Scenepack)
+    // Wire Segmented Control & Popover Filters
     wire_segment(&seg_all, &state, &render_grid, &trigger_search, |m| {
         m.twixtor = false;
         m.raw_logoless = false;
@@ -799,7 +973,6 @@ pub fn build_main_window(
         m.scenepack = true;
     }, true);
 
-    // Wire Popover Checkboxes & Length Segments
     wire_check(&chk_4k, &state, &render_grid, |s, v| s.modifiers.four_k = v);
     wire_check(&chk_1080, &state, &render_grid, |s, v| s.modifiers.hd_1080p = v);
     wire_check(&chk_60, &state, &render_grid, |s, v| s.modifiers.sixty_fps = v);
@@ -849,7 +1022,7 @@ pub fn build_main_window(
         });
     }
 
-    // Keyboard Shortcuts: Ctrl+K Search, Ctrl+\ Sidebar, Ctrl+I Inspector
+    // Keyboard Shortcuts
     let key_ctrl = gtk4::EventControllerKey::new();
     {
         let entry = search_entry.clone();
@@ -882,6 +1055,16 @@ pub fn build_main_window(
     window
 }
 
+fn category_icon(cat: Category) -> &'static str {
+    match cat {
+        Category::Universal => "view-grid-symbolic",
+        Category::Anime => "starred-symbolic",
+        Category::Sports => "media-playlist-consecutive-symbolic",
+        Category::ActorsMovies => "camera-video-symbolic",
+        Category::CarsBikes => "multimedia-player-symbolic",
+    }
+}
+
 fn make_traffic(class: &str) -> gtk4::Button {
     let b = gtk4::Button::new();
     b.add_css_class("traffic");
@@ -889,25 +1072,32 @@ fn make_traffic(class: &str) -> gtk4::Button {
     b
 }
 
-fn make_nav_button(label: &str) -> gtk4::Button {
-    let b = gtk4::Button::with_label(label);
-    b.add_css_class("nav-item");
-    if let Some(l) = b.child().and_downcast::<gtk4::Label>() {
-        l.set_xalign(0.0);
-    }
-    b
+fn make_sidebar_nav(icon: &str, text: &str) -> (gtk4::Button, SidebarRowWidgets) {
+    let b = gtk4::Button::new();
+    b.add_css_class("side-item");
+    b.set_tooltip_text(Some(text));
+    let inner = gtk4::Box::new(gtk4::Orientation::Horizontal, 9);
+    let ic = sym_icon(icon, 14);
+    let lbl = gtk4::Label::new(Some(text));
+    lbl.set_hexpand(true);
+    lbl.set_xalign(0.0);
+    lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+    inner.append(&ic);
+    inner.append(&lbl);
+    b.set_child(Some(&inner));
+    (b, SidebarRowWidgets { label: lbl, inner })
 }
 
-fn make_seg(label: &str, active: bool) -> gtk4::ToggleButton {
+fn make_seg_pill(label: &str, active: bool) -> gtk4::ToggleButton {
     let b = gtk4::ToggleButton::with_label(label);
-    b.add_css_class("seg-btn");
+    b.add_css_class("seg-pill");
     b.set_active(active);
     b
 }
 
-fn make_pop_check(label: &str) -> gtk4::CheckButton {
+fn make_menu_check(label: &str) -> gtk4::CheckButton {
     let c = gtk4::CheckButton::with_label(label);
-    c.add_css_class("pop-check");
+    c.add_css_class("menu-check");
     c
 }
 
@@ -974,18 +1164,54 @@ fn wire_dur_seg(
     });
 }
 
-fn populate_downloads_view(
+fn device_downloads_dir() -> PathBuf {
+    dirs::download_dir().unwrap_or_else(|| {
+        dirs::home_dir()
+            .unwrap_or_else(|| PathBuf::from("/tmp"))
+            .join("Downloads")
+    })
+}
+
+/// Reads real video files directly from the user's device `~/Downloads` folder,
+/// sorted newest first, ready to preview in libmpv, copy, or drag into Concat / editors.
+fn populate_device_downloads(
     list_box: &gtk4::Box,
-    cache: &Arc<CacheManager>,
     count_lbl: &gtk4::Label,
     preview_slot: Rc<RefCell<Option<PreviewPanel>>>,
-) {
+) -> usize {
     while let Some(ch) = list_box.first_child() {
         list_box.remove(&ch);
     }
 
-    let clips = cache.list_clips();
-    if clips.is_empty() {
+    let dl_dir = device_downloads_dir();
+    let mut files: Vec<(PathBuf, u64, SystemTime)> = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(&dl_dir) {
+        for entry in rd.flatten() {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_default();
+            if !matches!(
+                ext.as_str(),
+                "mp4" | "mov" | "mkv" | "webm" | "m4v" | "avi"
+            ) {
+                continue;
+            }
+            if let Ok(meta) = entry.metadata() {
+                let mtime = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+                files.push((path, meta.len(), mtime));
+            }
+        }
+    }
+    files.sort_by(|a, b| b.2.cmp(&a.2));
+
+    let total = files.len();
+    if total == 0 {
         count_lbl.set_text("");
         let empty = gtk4::Box::new(gtk4::Orientation::Vertical, 8);
         empty.set_valign(gtk4::Align::Center);
@@ -994,75 +1220,67 @@ fn populate_downloads_view(
         empty.set_margin_top(120);
         let ic = sym_icon("folder-download-symbolic", 28);
         ic.add_css_class("empty-icon");
-        let lbl = gtk4::Label::new(Some("No Downloads"));
+        let lbl = gtk4::Label::new(Some("No video files in Downloads"));
         lbl.add_css_class("empty-label");
         empty.append(&ic);
         empty.append(&lbl);
         list_box.append(&empty);
-        return;
+        return 0;
     }
 
-    count_lbl.set_text(&clips.len().to_string());
+    count_lbl.set_text(&total.to_string());
 
-    for clip in clips {
+    for (path, size_bytes, _) in files {
         let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-        row.add_css_class("drag-file-row");
+        row.add_css_class("file-row");
 
-        // Clean Drag Zone (whole left side is drag-enabled with zero child buttons)
         let drag_zone = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
         drag_zone.set_hexpand(true);
         drag_zone.set_cursor_from_name(Some("grab"));
         drag_zone.set_tooltip_text(Some("Drag file into editor"));
         drag_zone.append(&sym_icon("list-drag-handle-symbolic", 14));
 
+        let fname = path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| "video".into());
         let text_col = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
         text_col.set_hexpand(true);
-        let t = gtk4::Label::new(Some(&clip.title));
+        let t = gtk4::Label::new(Some(&fname));
         t.add_css_class("tile-title");
         t.set_margin_top(0);
         t.set_xalign(0.0);
-        t.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        t.set_ellipsize(gtk4::pango::EllipsizeMode::Middle);
 
-        let dur = (clip.end_secs - clip.start_secs).max(0.0);
-        let sub = gtk4::Label::new(Some(&format!(
-            "{} · {} ({:.1}s) · {:.1} MB",
-            clip.source_name,
-            format_timestamp(clip.start_secs),
-            dur,
-            clip.size_bytes as f64 / 1_048_576.0
-        )));
-        sub.add_css_class("tile-sub");
+        let sub = gtk4::Label::new(Some(&format!("{:.1} MB", size_bytes as f64 / 1_048_576.0)));
+        sub.add_css_class("tile-meta");
         sub.set_xalign(0.0);
         text_col.append(&t);
         text_col.append(&sub);
         drag_zone.append(&text_col);
 
-        attach_file_drag_source(&drag_zone, clip.file_path.clone());
-        row.append(&drag_zone);
-
-        // Play
-        let play_b = gtk4::Button::new();
-        play_b.add_css_class("icon-btn");
-        play_b.set_child(Some(&sym_icon("media-playback-start-symbolic", 14)));
-        play_b.set_tooltip_text(Some("Preview"));
+        // Clicking row previews in Inspector
+        let click = gtk4::GestureClick::new();
         {
             let ps = preview_slot.clone();
-            let c_clone = clip.clone();
-            play_b.connect_clicked(move |_| {
+            let p_c = path.clone();
+            click.connect_released(move |_, _, _, _| {
                 if let Some(p) = ps.borrow().as_ref() {
-                    p.play_local_file(&c_clone);
+                    p.play_disk_file(&p_c, size_bytes);
                 }
             });
         }
-        row.append(&play_b);
+        drag_zone.add_controller(click);
+        attach_file_drag_source(&drag_zone, path.clone());
+        row.append(&drag_zone);
 
-        // Copy file
+        // Copy real file
         let copy_b = gtk4::Button::new();
-        copy_b.add_css_class("icon-btn");
+        copy_b.add_css_class("flat-btn");
         copy_b.set_child(Some(&sym_icon("edit-copy-symbolic", 14)));
         copy_b.set_tooltip_text(Some("Copy File"));
         {
-            let p = clip.file_path.clone();
+            let p = path.clone();
             copy_b.connect_clicked(move |btn| {
                 let disp = gtk4::prelude::WidgetExt::display(btn);
                 if copy_file_to_clipboard(&disp, &p).is_ok() {
@@ -1076,67 +1294,41 @@ fn populate_downloads_view(
         }
         row.append(&copy_b);
 
-        // Show in folder
+        // Open in Files
         let rev_b = gtk4::Button::new();
-        rev_b.add_css_class("icon-btn");
+        rev_b.add_css_class("flat-btn");
         rev_b.set_child(Some(&sym_icon("folder-open-symbolic", 14)));
         rev_b.set_tooltip_text(Some("Show in Files"));
         {
-            let parent = clip
-                .file_path
+            let parent = path
                 .parent()
                 .map(|p| p.to_path_buf())
-                .unwrap_or_else(|| clip.file_path.clone());
+                .unwrap_or_else(|| path.clone());
             rev_b.connect_clicked(move |_| {
                 let _ = std::process::Command::new("xdg-open").arg(&parent).spawn();
             });
         }
         row.append(&rev_b);
 
-        // Pin / Favorite
-        let pin_b = gtk4::Button::new();
-        pin_b.add_css_class("icon-btn");
-        pin_b.set_child(Some(&sym_icon(
-            if clip.pinned {
-                "starred-symbolic"
-            } else {
-                "non-starred-symbolic"
-            },
-            14,
-        )));
-        pin_b.set_tooltip_text(Some(if clip.pinned { "Unpin" } else { "Keep" }));
-        {
-            let id = clip.id.clone();
-            let cache_p = cache.clone();
-            let lb = list_box.clone();
-            let cl = count_lbl.clone();
-            let ps = preview_slot.clone();
-            pin_b.connect_clicked(move |_| {
-                if cache_p.toggle_pin(&id).is_ok() {
-                    populate_downloads_view(&lb, &cache_p, &cl, ps.clone());
-                }
-            });
-        }
-        row.append(&pin_b);
-
-        // Delete
+        // Delete file from ~/Downloads
         let del_b = gtk4::Button::new();
-        del_b.add_css_class("icon-btn");
+        del_b.add_css_class("flat-btn");
         del_b.set_child(Some(&sym_icon("edit-delete-symbolic", 14)));
-        del_b.set_tooltip_text(Some("Remove"));
+        del_b.set_tooltip_text(Some("Delete File"));
         {
-            let id = clip.id.clone();
-            let cache_d = cache.clone();
+            let p = path.clone();
             let lb = list_box.clone();
             let cl = count_lbl.clone();
             let ps = preview_slot.clone();
             del_b.connect_clicked(move |_| {
-                let _ = cache_d.delete_clip(&id);
-                populate_downloads_view(&lb, &cache_d, &cl, ps.clone());
+                let _ = std::fs::remove_file(&p);
+                populate_device_downloads(&lb, &cl, ps.clone());
             });
         }
         row.append(&del_b);
 
         list_box.append(&row);
     }
+
+    total
 }

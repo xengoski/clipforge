@@ -134,6 +134,7 @@ impl CacheManager {
         rows.flatten().filter(|c| c.file_path.exists()).collect()
     }
 
+    #[allow(dead_code)]
     pub fn toggle_pin(&self, id: &str) -> Result<bool, String> {
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         let row: (String, i64) = conn

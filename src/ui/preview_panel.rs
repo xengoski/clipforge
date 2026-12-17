@@ -12,7 +12,7 @@ use gtk4::gio;
 use gtk4::glib;
 use gtk4::prelude::*;
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -37,7 +37,6 @@ struct TrimState {
     drag_target: DragTarget,
     codec: ExportCodec,
     busy: bool,
-    last_ready: Option<CachedClip>,
 }
 
 impl Default for TrimState {
@@ -54,7 +53,6 @@ impl Default for TrimState {
             drag_target: DragTarget::None,
             codec: ExportCodec::Mp4H264,
             busy: false,
-            last_ready: None,
         }
     }
 }
@@ -86,21 +84,19 @@ impl PreviewPanel {
         rt: tokio::runtime::Handle,
         cache: Arc<CacheManager>,
         preview_max_height: u32,
-        on_saved_changed: Rc<dyn Fn()>,
+        on_downloads_changed: Rc<dyn Fn()>,
     ) -> Self {
         let stack = gtk4::Stack::new();
         stack.set_transition_type(gtk4::StackTransitionType::Crossfade);
-        stack.set_transition_duration(140);
+        stack.set_transition_duration(120);
         stack.set_vexpand(true);
         stack.set_hexpand(true);
 
         // ====================================================================
-        // Page 1: Pure Calm Empty State
+        // Empty State (Pure Calm Negative Space)
         // ====================================================================
-        let empty_box = gtk4::Box::new(gtk4::Orientation::Vertical, 10);
-        empty_box.add_css_class("inspector");
-        empty_box.set_valign(gtk4::Align::Fill);
-        empty_box.set_halign(gtk4::Align::Fill);
+        let empty_box = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+        empty_box.add_css_class("inspector-pane");
         empty_box.set_vexpand(true);
         empty_box.set_hexpand(true);
 
@@ -119,7 +115,7 @@ impl PreviewPanel {
         stack.add_named(&empty_box, Some("empty"));
 
         // ====================================================================
-        // Page 2: Active Inspector & QuickTime-Style Video Trimmer
+        // Active QuickTime-Style Inspector (Anchored Top — Zero Black Void!)
         // ====================================================================
         let scroll = gtk4::ScrolledWindow::new();
         scroll.set_hscrollbar_policy(gtk4::PolicyType::Never);
@@ -127,15 +123,20 @@ impl PreviewPanel {
         scroll.set_hexpand(true);
 
         let content = gtk4::Box::new(gtk4::Orientation::Vertical, 12);
-        content.add_css_class("inspector");
+        content.add_css_class("inspector-pane");
+        content.set_valign(gtk4::Align::Start);
         content.set_hexpand(true);
 
-        // 16:9 Resizable libmpv Video Stage
-        let aspect = gtk4::AspectFrame::new(0.5, 0.5, 16.0 / 9.0, false);
+        // 16:9 Top-Anchored Video Stage (resizes width smoothly, never stretches vertically into black void)
+        let aspect = gtk4::AspectFrame::new(0.5, 0.0, 16.0 / 9.0, false);
         aspect.set_hexpand(true);
+        aspect.set_vexpand(false);
+        aspect.set_valign(gtk4::Align::Start);
+
         let stage = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
         stage.add_css_class("video-stage");
         stage.set_overflow(gtk4::Overflow::Hidden);
+        stage.set_vexpand(false);
         let player = MpvPlayer::new();
         stage.append(&player.widget);
         aspect.set_child(Some(&stage));
@@ -143,27 +144,27 @@ impl PreviewPanel {
 
         let state = Rc::new(RefCell::new(TrimState::default()));
 
-        // Minimal Transport Row (Pure Symbolic Icons + Monospace Time)
+        // Minimal Transport Row
         let transport = gtk4::Box::new(gtk4::Orientation::Horizontal, 2);
-        let prev_f = make_icon_btn("media-skip-backward-symbolic", "Previous Frame");
-        let play_btn = make_icon_btn("media-playback-start-symbolic", "Play / Pause");
-        let next_f = make_icon_btn("media-skip-forward-symbolic", "Next Frame");
+        let prev_f = make_flat_icon("media-skip-backward-symbolic", "Previous Frame");
+        let play_btn = make_flat_icon("media-playback-start-symbolic", "Play / Pause");
+        let next_f = make_flat_icon("media-skip-forward-symbolic", "Next Frame");
 
         let set_in_btn = gtk4::Button::with_label("In");
-        set_in_btn.add_css_class("icon-btn");
+        set_in_btn.add_css_class("flat-btn");
         set_in_btn.set_tooltip_text(Some("Set In Point"));
         let set_out_btn = gtk4::Button::with_label("Out");
-        set_out_btn.add_css_class("icon-btn");
+        set_out_btn.add_css_class("flat-btn");
         set_out_btn.set_tooltip_text(Some("Set Out Point"));
 
         let loop_btn = gtk4::ToggleButton::new();
-        loop_btn.add_css_class("icon-btn");
+        loop_btn.add_css_class("flat-btn");
         loop_btn.set_child(Some(&sym_icon("media-playlist-repeat-symbolic", 14)));
         loop_btn.set_active(true);
         loop_btn.set_tooltip_text(Some("Loop Selection"));
 
         let mute_btn = gtk4::ToggleButton::new();
-        mute_btn.add_css_class("icon-btn");
+        mute_btn.add_css_class("flat-btn");
         mute_btn.set_child(Some(&sym_icon("audio-volume-high-symbolic", 14)));
         mute_btn.set_tooltip_text(Some("Mute"));
 
@@ -184,9 +185,9 @@ impl PreviewPanel {
         transport.append(&time_pos_lbl);
         content.append(&transport);
 
-        // QuickTime-Style Dual-Handle Trim Bar
+        // QuickTime Trim Rail
         let timeline = gtk4::DrawingArea::new();
-        timeline.set_size_request(220, 34);
+        timeline.set_size_request(220, 32);
         timeline.set_hexpand(true);
         {
             let st = state.clone();
@@ -196,7 +197,6 @@ impl PreviewPanel {
         }
         content.append(&timeline);
 
-        // Quiet Range Readout
         let range_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         let range_lbl = gtk4::Label::new(Some("00:00.0 — 00:08.0"));
         range_lbl.add_css_class("mono-muted");
@@ -208,9 +208,9 @@ impl PreviewPanel {
         range_row.append(&slice_lbl);
         content.append(&range_row);
 
-        let sep1 = gtk4::Separator::new(gtk4::Orientation::Horizontal);
-        sep1.add_css_class("hairline");
-        content.append(&sep1);
+        let sep = gtk4::Separator::new(gtk4::Orientation::Horizontal);
+        sep.add_css_class("hairline");
+        content.append(&sep);
 
         // Clip Title & Metadata
         let info_box = gtk4::Box::new(gtk4::Orientation::Vertical, 3);
@@ -230,7 +230,7 @@ impl PreviewPanel {
         info_box.append(&meta_lbl);
         content.append(&info_box);
 
-        // Format Picker (Clean macOS Popover MenuButton — zero GTK DropDown chrome!)
+        // Format Selector
         let fmt_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         let fmt_caption = gtk4::Label::new(Some("Format"));
         fmt_caption.add_css_class("inspector-sub");
@@ -238,7 +238,7 @@ impl PreviewPanel {
         fmt_caption.set_xalign(0.0);
 
         let codec_mb = gtk4::MenuButton::new();
-        codec_mb.add_css_class("subtle-btn");
+        codec_mb.add_css_class("pill-icon-btn");
         let codec_btn_lbl = gtk4::Label::new(Some(ExportCodec::Mp4H264.label()));
         let codec_btn_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
         codec_btn_box.append(&codec_btn_lbl);
@@ -246,11 +246,10 @@ impl PreviewPanel {
         codec_mb.set_child(Some(&codec_btn_box));
 
         let codec_pop = gtk4::Popover::new();
-        codec_pop.add_css_class("filter-popover");
         let codec_list = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
         for &c in ExportCodec::ALL {
             let row_btn = gtk4::Button::with_label(c.label());
-            row_btn.add_css_class("pop-row");
+            row_btn.add_css_class("menu-row");
             if let Some(ch) = row_btn.child().and_downcast::<gtk4::Label>() {
                 ch.set_xalign(0.0);
             }
@@ -271,35 +270,35 @@ impl PreviewPanel {
         fmt_row.append(&codec_mb);
         content.append(&fmt_row);
 
-        // Primary Actions: Download (to ~/Downloads) | Save As… | Copy | Open
+        // Primary Actions: Download | Save As… | Copy | Open
         let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
 
         let dl_btn = gtk4::Button::new();
-        dl_btn.add_css_class("primary-action");
+        dl_btn.add_css_class("primary-btn");
         dl_btn.set_hexpand(true);
         let dl_inner = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
         dl_inner.set_halign(gtk4::Align::Center);
         dl_inner.append(&sym_icon("folder-download-symbolic", 14));
         dl_inner.append(&gtk4::Label::new(Some("Download")));
         dl_btn.set_child(Some(&dl_inner));
-        dl_btn.set_tooltip_text(Some("Trim & save slice to Downloads"));
+        dl_btn.set_tooltip_text(Some("Save trimmed clip to ~/Downloads"));
 
         let save_as_btn = gtk4::Button::new();
-        save_as_btn.add_css_class("secondary-action");
+        save_as_btn.add_css_class("sec-btn");
         save_as_btn.set_child(Some(&sym_icon("document-save-as-symbolic", 14)));
         save_as_btn.set_tooltip_text(Some("Save As…"));
 
         let copy_btn = gtk4::Button::new();
-        copy_btn.add_css_class("secondary-action");
+        copy_btn.add_css_class("sec-btn");
         let copy_inner = gtk4::Box::new(gtk4::Orientation::Horizontal, 5);
         copy_inner.set_halign(gtk4::Align::Center);
         copy_inner.append(&sym_icon("edit-copy-symbolic", 14));
         copy_inner.append(&gtk4::Label::new(Some("Copy")));
         copy_btn.set_child(Some(&copy_inner));
-        copy_btn.set_tooltip_text(Some("Trim & copy video file to clipboard"));
+        copy_btn.set_tooltip_text(Some("Copy clip file to clipboard"));
 
         let open_btn = gtk4::Button::new();
-        open_btn.add_css_class("secondary-action");
+        open_btn.add_css_class("sec-btn");
         open_btn.set_child(Some(&sym_icon("document-send-symbolic", 14)));
         open_btn.set_tooltip_text(Some("Open Source"));
 
@@ -309,7 +308,7 @@ impl PreviewPanel {
         actions.append(&open_btn);
         content.append(&actions);
 
-        // Ready Draggable File Slot (only shown after trim/download completes)
+        // Draggable Ready File Slot
         let ready_slot = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
         ready_slot.set_visible(false);
         content.append(&ready_slot);
@@ -319,7 +318,7 @@ impl PreviewPanel {
         stack.set_visible_child_name("empty");
 
         // ====================================================================
-        // Timeline Pointer Interaction
+        // Timeline Dragging
         // ====================================================================
         {
             let st = state.clone();
@@ -408,9 +407,7 @@ impl PreviewPanel {
             timeline.add_controller(drag);
         }
 
-        // ====================================================================
-        // Transport Controls
-        // ====================================================================
+        // Transport Wiring
         {
             let p = player.clone();
             prev_f.connect_clicked(move |_| p.step_frame(false));
@@ -500,9 +497,7 @@ impl PreviewPanel {
             });
         }
 
-        // ====================================================================
-        // Shared Grab/Trim Runner (Download | Save As | Copy)
-        // ====================================================================
+        // Shared Export Runner
         let run_export = {
             let st = state.clone();
             let rt_h = rt.clone();
@@ -512,7 +507,7 @@ impl PreviewPanel {
             let cp_c = copy_btn.clone();
             let meta_c = meta_lbl.clone();
             let slot_c = ready_slot.clone();
-            let saved_cb = on_saved_changed.clone();
+            let dl_cb = on_downloads_changed.clone();
 
             Rc::new(move |dest: Option<PathBuf>, auto_copy: bool| {
                 let (clip, cat, in_s, out_s, codec) = {
@@ -530,7 +525,7 @@ impl PreviewPanel {
                 dl_c.set_sensitive(false);
                 sa_c.set_sensitive(false);
                 cp_c.set_sensitive(false);
-                meta_c.set_text("Preparing slice…");
+                meta_c.set_text("Preparing…");
 
                 let (tx, rx) = tokio::sync::oneshot::channel();
                 let cache_bg = cache_c.clone();
@@ -548,16 +543,16 @@ impl PreviewPanel {
                     let _ = tx.send(res);
                 });
 
-                let st_done = st.clone();
+                let st_d = st.clone();
                 let dl_d = dl_c.clone();
                 let sa_d = sa_c.clone();
                 let cp_d = cp_c.clone();
                 let meta_d = meta_c.clone();
                 let slot_d = slot_c.clone();
-                let cb_d = saved_cb.clone();
+                let cb_d = dl_cb.clone();
                 glib::MainContext::default().spawn_local(async move {
                     let res = rx.await;
-                    st_done.borrow_mut().busy = false;
+                    st_d.borrow_mut().busy = false;
                     dl_d.set_sensitive(true);
                     sa_d.set_sensitive(true);
                     cp_d.set_sensitive(true);
@@ -572,7 +567,7 @@ impl PreviewPanel {
                                 )
                                 .is_ok()
                                 {
-                                    flash_copied_state(&cp_d);
+                                    flash_copied(&cp_d);
                                 }
                                 meta_d.set_text(&format!("Copied · {:.1} MB", mb));
                             } else {
@@ -584,20 +579,17 @@ impl PreviewPanel {
                                     .unwrap_or_else(|| "Downloads".into());
                                 meta_d.set_text(&format!("Saved to {} · {:.1} MB", folder, mb));
                             }
-                            st_done.borrow_mut().last_ready = Some(cached.clone());
-                            render_ready_drag_row(&slot_d, &cached);
+                            render_ready_file_row(&slot_d, &cached.file_path, cached.size_bytes);
                             cb_d();
                         }
-                        Ok(Err(e)) => {
-                            meta_d.set_text(&e);
-                        }
+                        Ok(Err(e)) => meta_d.set_text(&e),
                         Err(_) => {}
                     }
                 });
             })
         };
 
-        // Download -> saves directly to ~/Downloads/<name>.mp4
+        // Download -> ~/Downloads
         {
             let st = state.clone();
             let run = run_export.clone();
@@ -611,7 +603,7 @@ impl PreviewPanel {
             });
         }
 
-        // Save As… -> native GTK4/Portal FileDialog
+        // Save As…
         {
             let st = state.clone();
             let run = run_export.clone();
@@ -647,15 +639,13 @@ impl PreviewPanel {
             });
         }
 
-        // Copy -> trims silently (or reuses exact slice) and puts real file on clipboard
+        // Copy
         {
             let run = run_export.clone();
-            copy_btn.connect_clicked(move |_| {
-                run(None, true);
-            });
+            copy_btn.connect_clicked(move |_| run(None, true));
         }
 
-        // Open source page
+        // Open source
         {
             let st = state.clone();
             open_btn.connect_clicked(move |_| {
@@ -667,7 +657,7 @@ impl PreviewPanel {
             });
         }
 
-        // Lightweight 100ms playhead sync
+        // Playhead 100ms sync
         {
             let p = player.clone();
             let st = state.clone();
@@ -678,7 +668,7 @@ impl PreviewPanel {
             let pb = play_btn.clone();
             glib::timeout_add_local(std::time::Duration::from_millis(100), move || {
                 let mut s = st.borrow_mut();
-                if s.clip.is_some() && s.drag_target == DragTarget::None {
+                if s.drag_target == DragTarget::None {
                     if let Some(d) = p.duration() {
                         if d > 0.5 && (s.duration - d).abs() > 0.4 {
                             let was_default = s.out_secs >= s.duration - 0.5 || s.out_secs <= 0.5;
@@ -758,7 +748,6 @@ impl PreviewPanel {
             s.pos = 0.0;
             s.in_secs = 0.0;
             s.out_secs = initial_dur.min(10.0);
-            s.last_ready = None;
             update_range_labels(&s, &self.range_lbl, &self.slice_lbl);
         }
         self.time_pos_lbl
@@ -808,41 +797,53 @@ impl PreviewPanel {
                     pb.set_child(Some(&sym_icon("media-playback-pause-symbolic", 14)));
                     meta.set_text(&base_meta);
                 }
-                Err(e) => {
-                    meta.set_text(&e);
-                }
+                Err(e) => meta.set_text(&e),
             }
         });
     }
 
-    pub fn play_local_file(&self, cached: &CachedClip) {
+    pub fn play_disk_file(&self, path: &Path, size_bytes: u64) {
         self.root.set_visible_child_name("player");
-        self.title_lbl.set_text(&cached.title);
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| "Video".into());
+        self.title_lbl.set_text(&name);
         self.meta_lbl.set_text(&format!(
-            "{} · {:.1} MB",
-            cached.source_name,
-            cached.size_bytes as f64 / 1_048_576.0
+            "Downloads · {:.1} MB",
+            size_bytes as f64 / 1_048_576.0
         ));
+        {
+            let mut s = self.state.borrow_mut();
+            s.clip = None;
+            s.pos = 0.0;
+            s.in_secs = 0.0;
+            s.out_secs = 10.0;
+        }
         self.dl_btn.set_sensitive(false);
         self.save_as_btn.set_sensitive(false);
         self.copy_btn.set_sensitive(false);
         self.open_btn.set_sensitive(false);
-        self.player
-            .load_stream(&cached.file_path.to_string_lossy(), None);
+        self.player.load_stream(&path.to_string_lossy(), None);
         self.player.set_ab_loop(None, None);
-        render_ready_drag_row(&self.ready_slot, cached);
+        render_ready_file_row(&self.ready_slot, path, size_bytes);
+    }
+
+    #[allow(dead_code)]
+    pub fn play_local_file(&self, cached: &CachedClip) {
+        self.play_disk_file(&cached.file_path, cached.size_bytes);
     }
 }
 
-fn make_icon_btn(icon: &str, tooltip: &str) -> gtk4::Button {
+fn make_flat_icon(icon: &str, tooltip: &str) -> gtk4::Button {
     let b = gtk4::Button::new();
-    b.add_css_class("icon-btn");
+    b.add_css_class("flat-btn");
     b.set_child(Some(&sym_icon(icon, 14)));
     b.set_tooltip_text(Some(tooltip));
     b
 }
 
-fn flash_copied_state(btn: &gtk4::Button) {
+fn flash_copied(btn: &gtk4::Button) {
     btn.add_css_class("copied");
     let ok_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 5);
     ok_box.set_halign(gtk4::Align::Center);
@@ -861,44 +862,40 @@ fn flash_copied_state(btn: &gtk4::Button) {
     });
 }
 
-fn render_ready_drag_row(slot: &gtk4::Box, cached: &CachedClip) {
+fn render_ready_file_row(slot: &gtk4::Box, path: &Path, size_bytes: u64) {
     while let Some(c) = slot.first_child() {
         slot.remove(&c);
     }
 
-    let container = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
-    container.add_css_class("drag-file-row");
+    let row = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
+    row.add_css_class("file-row");
 
-    // Dedicated clean drag zone (no child buttons to swallow drag events!)
     let drag_zone = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     drag_zone.set_hexpand(true);
     drag_zone.set_cursor_from_name(Some("grab"));
     drag_zone.set_tooltip_text(Some("Drag file into editor"));
-
     drag_zone.append(&sym_icon("list-drag-handle-symbolic", 14));
 
-    let fname = cached
-        .file_path
+    let fname = path
         .file_name()
         .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_else(|| cached.title.clone());
+        .unwrap_or_else(|| "clip.mp4".into());
     let name_lbl = gtk4::Label::new(Some(&fname));
     name_lbl.set_xalign(0.0);
     name_lbl.set_hexpand(true);
     name_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::Middle);
     drag_zone.append(&name_lbl);
 
-    let sz_lbl = gtk4::Label::new(Some(&format!("{:.1} MB", cached.size_bytes as f64 / 1_048_576.0)));
-    sz_lbl.add_css_class("mono-muted");
-    drag_zone.append(&sz_lbl);
+    let sz = gtk4::Label::new(Some(&format!("{:.1} MB", size_bytes as f64 / 1_048_576.0)));
+    sz.add_css_class("mono-muted");
+    drag_zone.append(&sz);
 
-    attach_file_drag_source(&drag_zone, cached.file_path.clone());
-    container.append(&drag_zone);
+    attach_file_drag_source(&drag_zone, path.to_path_buf());
+    row.append(&drag_zone);
 
-    // Quick copy + reveal folder icon buttons beside the drag zone
-    let cp_b = make_icon_btn("edit-copy-symbolic", "Copy File");
+    let cp_b = make_flat_icon("edit-copy-symbolic", "Copy File");
     {
-        let p = cached.file_path.clone();
+        let p = path.to_path_buf();
         cp_b.connect_clicked(move |btn| {
             let disp = gtk4::prelude::WidgetExt::display(btn);
             if copy_file_to_clipboard(&disp, &p).is_ok() {
@@ -910,22 +907,21 @@ fn render_ready_drag_row(slot: &gtk4::Box, cached: &CachedClip) {
             }
         });
     }
-    container.append(&cp_b);
+    row.append(&cp_b);
 
-    let rev_b = make_icon_btn("folder-open-symbolic", "Show in Files");
+    let rev_b = make_flat_icon("folder-open-symbolic", "Show in Files");
     {
-        let parent = cached
-            .file_path
+        let parent = path
             .parent()
             .map(|p| p.to_path_buf())
-            .unwrap_or_else(|| cached.file_path.clone());
+            .unwrap_or_else(|| path.to_path_buf());
         rev_b.connect_clicked(move |_| {
             let _ = std::process::Command::new("xdg-open").arg(&parent).spawn();
         });
     }
-    container.append(&rev_b);
+    row.append(&rev_b);
 
-    slot.append(&container);
+    slot.append(&row);
     slot.set_visible(true);
 }
 
@@ -939,7 +935,7 @@ fn update_range_labels(s: &TrimState, range_lbl: &gtk4::Label, slice_lbl: &gtk4:
     slice_lbl.set_text(&format!("{len:.1}s"));
 }
 
-const PAD_X: f64 = 10.0;
+const PAD_X: f64 = 8.0;
 
 fn time_to_x(t: f64, dur: f64, width: f64) -> f64 {
     let usable = (width - PAD_X * 2.0).max(1.0);
@@ -951,15 +947,13 @@ fn x_to_time(x: f64, dur: f64, width: f64) -> f64 {
     (((x - PAD_X) / usable).clamp(0.0, 1.0)) * dur.max(0.1)
 }
 
-/// QuickTime-inspired clean monochrome + Apple Blue trim scrubber
 fn draw_quicktime_rail(cr: &cairo::Context, w: f64, h: f64, s: &TrimState) {
-    let track_h = 6.0;
+    let track_h = 5.0;
     let track_y = (h - track_h) / 2.0;
     let usable = (w - PAD_X * 2.0).max(1.0);
 
-    // Subtle dark base track
-    rounded_rect(cr, PAD_X, track_y, usable, track_h, 3.0);
-    cr.set_source_rgba(1.0, 1.0, 1.0, 0.10);
+    rounded_rect(cr, PAD_X, track_y, usable, track_h, 2.5);
+    cr.set_source_rgba(1.0, 1.0, 1.0, 0.12);
     let _ = cr.fill();
 
     let dur = s.duration.max(0.1);
@@ -967,14 +961,12 @@ fn draw_quicktime_rail(cr: &cairo::Context, w: f64, h: f64, s: &TrimState) {
     let out_x = time_to_x(s.out_secs, dur, w);
     let pos_x = time_to_x(s.pos, dur, w);
 
-    // Selected slice fill
     let sel_w = (out_x - in_x).max(3.0);
     rounded_rect(cr, in_x, track_y - 4.0, sel_w, track_h + 8.0, 4.0);
     cr.set_source_rgba(0.04, 0.52, 1.0, 0.28);
     let _ = cr.fill();
 
-    // Crisp selection top/bottom hairlines
-    cr.set_source_rgba(0.24, 0.64, 1.0, 0.90);
+    cr.set_source_rgba(0.26, 0.65, 1.0, 0.92);
     cr.set_line_width(1.5);
     cr.move_to(in_x, track_y - 4.0);
     cr.line_to(out_x, track_y - 4.0);
@@ -982,7 +974,6 @@ fn draw_quicktime_rail(cr: &cairo::Context, w: f64, h: f64, s: &TrimState) {
     cr.line_to(out_x, track_y + track_h + 4.0);
     let _ = cr.stroke();
 
-    // Crisp IN & OUT handles
     rounded_rect(cr, in_x - 3.5, track_y - 6.0, 7.0, track_h + 12.0, 3.5);
     cr.set_source_rgba(0.04, 0.52, 1.0, 1.0);
     let _ = cr.fill();
@@ -991,7 +982,6 @@ fn draw_quicktime_rail(cr: &cairo::Context, w: f64, h: f64, s: &TrimState) {
     cr.set_source_rgba(0.04, 0.52, 1.0, 1.0);
     let _ = cr.fill();
 
-    // Thin white playhead
     rounded_rect(cr, pos_x - 1.0, 4.0, 2.0, h - 8.0, 1.0);
     cr.set_source_rgba(1.0, 1.0, 1.0, 0.95);
     let _ = cr.fill();

@@ -40,10 +40,11 @@ fn main() {
         let provider = gtk4::CssProvider::new();
         provider.load_from_string(STYLE_CSS);
         if let Some(display) = gdk::Display::default() {
+            // Load above STYLE_PROVIDER_PRIORITY_USER (800) so distro GTK themes never override macOS styling
             gtk4::style_context_add_provider_for_display(
                 &display,
                 &provider,
-                gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
+                gtk4::STYLE_PROVIDER_PRIORITY_USER + 100,
             );
         }
     });

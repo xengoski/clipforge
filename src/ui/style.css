@@ -1,304 +1,342 @@
-/* ClipForge — Hyperminimal macOS Dark Design System */
+/* ClipForge — Pure macOS Sequoia / Tahoe Translucent Liquid Glass Dark Appearance
+ * Loaded above user GTK theme priority so zero distro GTK theme styles leak in.
+ */
 
-* {
-    outline-color: rgba(10, 132, 255, 0.55);
-}
-
-window {
-    background-color: #141416;
+window,
+window.background {
+    background-color: transparent;
+    background-image: none;
     color: rgba(255, 255, 255, 0.92);
-    font-family: "SF Pro Text", "Adwaita Sans", "Inter", sans-serif;
+    font-family: "SF Pro Text", "Adwaita Sans", "Inter", -apple-system, sans-serif;
     font-size: 13px;
 }
 
-/* Pure Custom macOS Titlebar (Zero GTK HeaderBar Chrome) */
-.macos-titlebar {
-    background-color: #18181b;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.065);
-    min-height: 44px;
-    padding: 0 12px;
+.app-shell {
+    background-color: rgba(22, 22, 24, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    border-radius: 14px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
 }
 
-/* Native macOS Overlay Scrollbars */
+/* Strip default GTK chrome globally inside our app */
+button,
+togglebutton,
+menubutton > button {
+    background-image: none;
+    box-shadow: none;
+    text-shadow: none;
+    -gtk-icon-shadow: none;
+    outline: none;
+}
+
+/* ============================================================================
+ * Traffic Lights (Exact 12px macOS Dots — Top-Left of Full-Height Sidebar)
+ * ========================================================================== */
+.traffic-bar {
+    padding: 15px 12px 10px 15px;
+    min-height: 40px;
+}
+
+button.traffic {
+    min-width: 12px;
+    min-height: 12px;
+    padding: 0;
+    margin: 0 5px 0 0;
+    border-radius: 9999px;
+    border: 0.5px solid rgba(0, 0, 0, 0.30);
+    background-image: none;
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.32);
+}
+button.traffic-close { background-color: #ff5f57; }
+button.traffic-close:hover { background-color: #ff7369; }
+button.traffic-min   { background-color: #febc2e; }
+button.traffic-min:hover { background-color: #fecd4c; }
+button.traffic-max   { background-color: #28c840; }
+button.traffic-max:hover { background-color: #3ed855; }
+
+/* ============================================================================
+ * Full-Height Translucent macOS Finder Sidebar (210px Expanded / 56px Rail)
+ * ========================================================================== */
+.sidebar-pane {
+    background-color: rgba(34, 34, 38, 0.72);
+    background-image: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.045) 0%,
+        rgba(255, 255, 255, 0.01) 100%
+    );
+    border-right: 1px solid rgba(255, 255, 255, 0.085);
+}
+
+.sidebar-list {
+    padding: 4px 9px 12px 9px;
+}
+
+.sidebar-section {
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.38);
+    padding: 12px 10px 4px 10px;
+}
+
+/* Finder Sidebar Items: 100% transparent when inactive, frosted glass pill when active */
+button.side-item {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    border-radius: 8px;
+    padding: 6px 10px;
+    min-height: 28px;
+    min-width: 28px;
+    color: rgba(255, 255, 255, 0.82);
+    font-weight: 450;
+    transition: background-color 90ms ease;
+}
+button.side-item:hover {
+    background-color: rgba(255, 255, 255, 0.07);
+    color: #ffffff;
+}
+button.side-item.active {
+    background-color: rgba(255, 255, 255, 0.13);
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+    font-weight: 550;
+}
+button.side-item image {
+    color: rgba(255, 255, 255, 0.64);
+}
+button.side-item.active image {
+    color: rgba(255, 255, 255, 0.96);
+}
+
+/* Collapsed 56px Icon Rail centering */
+.sidebar-pane.collapsed .traffic-bar {
+    padding: 15px 4px 10px 4px;
+}
+.sidebar-pane.collapsed button.traffic {
+    margin: 0 2px;
+}
+.sidebar-pane.collapsed .sidebar-list {
+    padding: 4px 6px 12px 6px;
+}
+.sidebar-pane.collapsed button.side-item {
+    padding: 7px 0;
+}
+
+.side-count {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.38);
+}
+
+/* ============================================================================
+ * Content Area Unified macOS Liquid Glass Floating Toolbar
+ * ========================================================================== */
+.content-root {
+    background-color: rgba(24, 24, 27, 0.90);
+}
+
+.finder-toolbar {
+    background-color: rgba(28, 28, 31, 0.72);
+    padding: 10px 16px 10px 14px;
+    min-height: 50px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.065);
+}
+
+.view-title {
+    font-size: 14.5px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.94);
+    margin-left: 6px;
+}
+
+/* macOS Liquid Glass Pill Capsules (Specular Rim + Translucent Sheen) */
+.glass-pill {
+    background-color: rgba(255, 255, 255, 0.075);
+    background-image: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.09) 0%,
+        rgba(255, 255, 255, 0.04) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 9999px;
+    padding: 2px;
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.16), 0 2px 6px rgba(0, 0, 0, 0.22);
+}
+
+button.pill-icon-btn,
+togglebutton.pill-icon-btn,
+menubutton.pill-icon-btn > button {
+    background-color: rgba(255, 255, 255, 0.075);
+    background-image: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.09) 0%,
+        rgba(255, 255, 255, 0.04) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 9999px;
+    min-height: 28px;
+    min-width: 28px;
+    padding: 0 11px;
+    color: rgba(255, 255, 255, 0.86);
+    font-size: 12px;
+    font-weight: 500;
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.16), 0 2px 6px rgba(0, 0, 0, 0.22);
+    transition: background-color 100ms ease, border-color 100ms ease;
+}
+button.pill-icon-btn:hover,
+togglebutton.pill-icon-btn:hover,
+menubutton.pill-icon-btn > button:hover {
+    background-color: rgba(255, 255, 255, 0.13);
+    border-color: rgba(255, 255, 255, 0.20);
+    color: #ffffff;
+}
+togglebutton.pill-icon-btn:checked,
+menubutton.pill-icon-btn.has-active > button {
+    background-color: rgba(255, 255, 255, 0.17);
+    border-color: rgba(255, 255, 255, 0.26);
+    color: #ffffff;
+}
+
+/* Segmented Pill inside Glass Capsule */
+togglebutton.seg-pill {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    border-radius: 9999px;
+    padding: 3px 11px;
+    min-height: 24px;
+    font-size: 12px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.64);
+    transition: background-color 100ms ease, color 100ms ease;
+}
+togglebutton.seg-pill:hover {
+    color: rgba(255, 255, 255, 0.94);
+}
+togglebutton.seg-pill:checked {
+    background-color: rgba(255, 255, 255, 0.18);
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+}
+
+/* Compact macOS Liquid Glass Search Capsule */
+.search-capsule {
+    background-color: rgba(255, 255, 255, 0.075);
+    background-image: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.085) 0%,
+        rgba(255, 255, 255, 0.04) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 9999px;
+    padding: 0 11px;
+    min-height: 28px;
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.15), 0 2px 6px rgba(0, 0, 0, 0.20);
+    transition: border-color 120ms ease, background-color 120ms ease;
+}
+.search-capsule:focus-within {
+    background-color: rgba(255, 255, 255, 0.11);
+    border-color: rgba(255, 255, 255, 0.30);
+    box-shadow: 0 0 0 2px rgba(10, 132, 255, 0.28), inset 0 0.5px 0 rgba(255, 255, 255, 0.18);
+}
+entry.search-field {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    color: rgba(255, 255, 255, 0.94);
+    caret-color: #0a84ff;
+    padding: 0;
+    min-height: 26px;
+    font-size: 12.5px;
+}
+
+/* Flat Minimal Toolbar / Transport Icon Button */
+button.flat-btn,
+togglebutton.flat-btn {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    border-radius: 7px;
+    padding: 4px 7px;
+    min-height: 26px;
+    min-width: 26px;
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 12px;
+    font-weight: 500;
+}
+button.flat-btn:hover,
+togglebutton.flat-btn:hover {
+    background-color: rgba(255, 255, 255, 0.09);
+    color: #ffffff;
+}
+togglebutton.flat-btn:checked {
+    background-color: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+}
+
+/* ============================================================================
+ * Resizable Split Dividers & macOS Overlay Scrollbars
+ * ========================================================================== */
+paned > separator {
+    background-color: rgba(255, 255, 255, 0.075);
+    background-image: none;
+    min-width: 1px;
+    min-height: 1px;
+}
+paned > separator:hover {
+    background-color: rgba(255, 255, 255, 0.26);
+}
+
 scrollbar {
-    background: transparent;
+    background-color: transparent;
+    background-image: none;
     border: none;
 }
 scrollbar slider {
     min-width: 5px;
     min-height: 5px;
-    border-radius: 999px;
-    background-color: rgba(255, 255, 255, 0.16);
+    border-radius: 9999px;
+    background-color: rgba(255, 255, 255, 0.18);
     margin: 2px;
 }
 scrollbar slider:hover {
-    background-color: rgba(255, 255, 255, 0.30);
+    background-color: rgba(255, 255, 255, 0.34);
 }
 
-/* Clean macOS Popover Menu Rows */
-button.pop-row {
-    background: transparent;
+/* ============================================================================
+ * Multi-Column Borderless Media Grid (Apple TV / Finder Gallery)
+ * ========================================================================== */
+flowboxchild {
+    background-color: transparent;
+    padding: 0;
     border: none;
-    box-shadow: none;
-    border-radius: 6px;
-    padding: 5px 10px;
-    min-height: 26px;
-    color: rgba(255, 255, 255, 0.86);
-    font-size: 12.5px;
-}
-button.pop-row:hover {
-    background-color: rgba(10, 132, 255, 0.88);
-    color: #ffffff;
-}
-
-.pop-label {
-    font-size: 11px;
-    font-weight: 600;
-    color: rgba(255, 255, 255, 0.42);
-    margin-top: 6px;
-    margin-bottom: 2px;
-}
-
-checkbutton.pop-check {
-    color: rgba(255, 255, 255, 0.84);
-    font-size: 12.5px;
-    padding: 2px 0;
-}
-
-/* Custom Search Input (Pure macOS Field) */
-.search-shell {
-    background-color: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 8px;
-    padding: 0 10px;
-    min-height: 30px;
-    transition: border-color 120ms ease, background-color 120ms ease;
-}
-.search-shell:focus-within {
-    background-color: rgba(255, 255, 255, 0.085);
-    border-color: rgba(10, 132, 255, 0.72);
-    box-shadow: 0 0 0 2px rgba(10, 132, 255, 0.18);
-}
-entry.search-input {
-    background: transparent;
-    border: none;
-    box-shadow: none;
     outline: none;
-    color: rgba(255, 255, 255, 0.94);
-    caret-color: #0a84ff;
-    padding: 0;
-    min-height: 28px;
 }
 
-.traffic-group {
-    margin-right: 6px;
-}
-
-button.traffic {
-    min-width: 11px;
-    min-height: 11px;
-    padding: 0;
-    margin: 0 3px;
-    border-radius: 999px;
-    border: none;
-    box-shadow: none;
-    opacity: 0.85;
-    transition: opacity 120ms ease;
-}
-button.traffic:hover { opacity: 1.0; }
-button.traffic-close { background-color: #ff5f57; }
-button.traffic-min   { background-color: #febc2e; }
-button.traffic-max   { background-color: #28c840; }
-
-/* Minimal Flat Icon Buttons */
-button.icon-btn,
-togglebutton.icon-btn,
-menubutton.icon-btn > button {
-    background: transparent;
-    border: none;
-    box-shadow: none;
-    border-radius: 7px;
-    padding: 5px 7px;
-    min-height: 28px;
-    min-width: 28px;
-    color: rgba(255, 255, 255, 0.68);
-    transition: background-color 110ms ease, color 110ms ease;
-}
-button.icon-btn:hover,
-togglebutton.icon-btn:hover,
-menubutton.icon-btn > button:hover {
-    background-color: rgba(255, 255, 255, 0.075);
-    color: rgba(255, 255, 255, 0.96);
-}
-togglebutton.icon-btn:checked,
-button.icon-btn.active {
-    background-color: rgba(255, 255, 255, 0.11);
-    color: #ffffff;
-}
-
-/* Spotlight Search Field */
-entry.spotlight,
-searchentry.spotlight {
-    background-color: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 8px;
-    min-height: 30px;
-    padding: 0 10px;
-    color: rgba(255, 255, 255, 0.94);
-    caret-color: #0a84ff;
-    box-shadow: none;
-    transition: border-color 120ms ease, background-color 120ms ease;
-}
-searchentry.spotlight:focus-within {
-    background-color: rgba(255, 255, 255, 0.085);
-    border-color: rgba(10, 132, 255, 0.72);
-    box-shadow: 0 0 0 2px rgba(10, 132, 255, 0.18);
-}
-
-/* Hairline Resizable Split Dividers */
-paned > separator {
-    background-color: rgba(255, 255, 255, 0.065);
-    min-width: 1px;
-    min-height: 1px;
-    transition: background-color 120ms ease;
-}
-paned > separator:hover {
-    background-color: rgba(10, 132, 255, 0.55);
-}
-
-/* Sidebar */
-.sidebar {
-    background-color: #1b1b1e;
-    padding: 12px 8px;
-}
-
-.section-caption {
-    font-size: 11px;
-    font-weight: 600;
-    color: rgba(255, 255, 255, 0.36);
-    padding: 12px 10px 4px 10px;
-}
-
-button.nav-item {
-    background: transparent;
-    border: none;
-    box-shadow: none;
-    border-radius: 7px;
-    padding: 6px 10px;
-    min-height: 28px;
-    color: rgba(255, 255, 255, 0.74);
-    font-weight: 450;
-    transition: background-color 100ms ease, color 100ms ease;
-}
-button.nav-item:hover {
-    background-color: rgba(255, 255, 255, 0.055);
-    color: rgba(255, 255, 255, 0.94);
-}
-button.nav-item.active {
-    background-color: rgba(255, 255, 255, 0.10);
-    color: #ffffff;
-    font-weight: 550;
-}
-
-.nav-count {
-    font-size: 11px;
-    color: rgba(255, 255, 255, 0.38);
-}
-
-/* Sub-toolbar (Segmented Control + Filter Popover + Sort) */
-.toolbar-strip {
-    background-color: #141416;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.055);
-    padding: 8px 16px;
-}
-
-/* macOS NSSegmentedControl */
-.segmented {
-    background-color: rgba(255, 255, 255, 0.055);
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    border-radius: 8px;
-    padding: 2px;
-}
-
-togglebutton.seg-btn {
-    background: transparent;
-    border: none;
-    box-shadow: none;
-    border-radius: 6px;
-    padding: 3px 12px;
-    min-height: 24px;
-    font-size: 12px;
-    font-weight: 500;
-    color: rgba(255, 255, 255, 0.62);
-    transition: background-color 110ms ease, color 110ms ease;
-}
-togglebutton.seg-btn:hover {
-    color: rgba(255, 255, 255, 0.92);
-}
-togglebutton.seg-btn:checked {
-    background-color: rgba(255, 255, 255, 0.13);
-    color: #ffffff;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
-}
-
-/* Subtle macOS Filter Popover */
-popover.filter-popover > contents {
-    background-color: #222226;
-    border: 1px solid rgba(255, 255, 255, 0.10);
-    border-radius: 12px;
-    padding: 12px 14px;
-    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
-}
-
-button.subtle-btn,
-menubutton.subtle-btn > button,
-dropdown.subtle-dd > button {
-    background-color: rgba(255, 255, 255, 0.055);
-    border: 1px solid rgba(255, 255, 255, 0.075);
-    border-radius: 7px;
-    padding: 4px 10px;
-    min-height: 26px;
-    font-size: 12px;
-    font-weight: 500;
-    color: rgba(255, 255, 255, 0.84);
-    box-shadow: none;
-}
-button.subtle-btn:hover,
-menubutton.subtle-btn > button:hover,
-dropdown.subtle-dd > button:hover {
-    background-color: rgba(255, 255, 255, 0.095);
-}
-button.subtle-btn.has-active,
-menubutton.subtle-btn.has-active > button {
-    border-color: rgba(10, 132, 255, 0.60);
-    color: #64b5ff;
-}
-
-/* Borderless Apple TV / Final Cut Clip Tiles */
-.clip-tile {
-    padding: 4px;
+.media-tile {
+    background-color: transparent;
+    padding: 6px;
     border-radius: 10px;
-    transition: background-color 110ms ease;
+    transition: background-color 90ms ease;
 }
-.clip-tile:hover {
-    background-color: rgba(255, 255, 255, 0.035);
+.media-tile:hover {
+    background-color: rgba(255, 255, 255, 0.045);
+}
+.media-tile.selected {
+    background-color: rgba(255, 255, 255, 0.08);
 }
 
-.thumb-wrap {
-    background-color: #0d0d0f;
+.thumb-box {
+    background-color: #111113;
     border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    transition: border-color 110ms ease;
+    border: 1px solid rgba(255, 255, 255, 0.07);
 }
-.clip-tile:hover .thumb-wrap {
-    border-color: rgba(255, 255, 255, 0.16);
-}
-.clip-tile.selected .thumb-wrap {
+.media-tile.selected .thumb-box {
     border: 1.5px solid #0a84ff;
 }
 
-.dur-stamp {
-    background-color: rgba(0, 0, 0, 0.68);
+.dur-badge {
+    background-color: rgba(0, 0, 0, 0.72);
     color: rgba(255, 255, 255, 0.94);
     border-radius: 5px;
     padding: 1px 6px;
@@ -310,25 +348,62 @@ menubutton.subtle-btn.has-active > button {
 .tile-title {
     font-size: 12.5px;
     font-weight: 500;
-    color: rgba(255, 255, 255, 0.90);
-    margin-top: 5px;
+    color: rgba(255, 255, 255, 0.92);
+    margin-top: 6px;
 }
 
-.tile-sub {
+.tile-meta {
     font-size: 11px;
+    color: rgba(255, 255, 255, 0.46);
+    margin-top: 1px;
+}
+
+/* ============================================================================
+ * Bottom Finder Status Bar (Item Count + Right-Aligned Zoom Slider)
+ * ========================================================================== */
+.status-bar {
+    background-color: rgba(26, 26, 29, 0.78);
+    border-top: 1px solid rgba(255, 255, 255, 0.065);
+    padding: 0 14px;
+    min-height: 28px;
+}
+
+.status-text {
+    font-size: 11.5px;
     color: rgba(255, 255, 255, 0.45);
 }
 
-/* Right Inspector */
-.inspector {
-    background-color: #18181b;
+scale.zoom-slider trough {
+    background-color: rgba(255, 255, 255, 0.16);
+    border-radius: 9999px;
+    min-height: 3px;
+}
+scale.zoom-slider highlight {
+    background-color: rgba(255, 255, 255, 0.42);
+    border-radius: 9999px;
+}
+scale.zoom-slider slider {
+    background-color: #e5e5ea;
+    border: none;
+    border-radius: 9999px;
+    min-width: 11px;
+    min-height: 11px;
+    margin: -4px 0;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+/* ============================================================================
+ * Right QuickTime-Style Inspector
+ * ========================================================================== */
+.inspector-pane {
+    background-color: rgba(28, 28, 31, 0.84);
     padding: 14px 16px;
 }
 
 .video-stage {
-    background-color: #08080a;
+    background-color: #09090b;
     border-radius: 9px;
-    border: 1px solid rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .inspector-title {
@@ -345,7 +420,7 @@ menubutton.subtle-btn.has-active > button {
 .mono {
     font-family: "SF Mono", "Adwaita Mono", monospace;
     font-size: 11.5px;
-    color: rgba(255, 255, 255, 0.72);
+    color: rgba(255, 255, 255, 0.78);
 }
 
 .mono-muted {
@@ -354,75 +429,121 @@ menubutton.subtle-btn.has-active > button {
     color: rgba(255, 255, 255, 0.42);
 }
 
-/* Primary macOS Accent Action */
-button.primary-action {
+button.primary-btn {
     background-color: #0a84ff;
+    background-image: none;
     border: none;
     border-radius: 8px;
     color: #ffffff;
-    padding: 7px 14px;
-    min-height: 32px;
+    padding: 6px 14px;
+    min-height: 30px;
     font-size: 12.5px;
     font-weight: 600;
-    box-shadow: none;
-    transition: background-color 110ms ease;
 }
-button.primary-action:hover {
-    background-color: #2191ff;
+button.primary-btn:hover {
+    background-color: #2492ff;
 }
-button.primary-action:disabled {
+button.primary-btn:disabled {
     background-color: rgba(255, 255, 255, 0.08);
-    color: rgba(255, 255, 255, 0.32);
+    color: rgba(255, 255, 255, 0.30);
 }
 
-button.secondary-action {
-    background-color: rgba(255, 255, 255, 0.07);
+button.sec-btn {
+    background-color: rgba(255, 255, 255, 0.08);
+    background-image: none;
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 8px;
     color: rgba(255, 255, 255, 0.88);
     padding: 6px 11px;
-    min-height: 32px;
+    min-height: 30px;
     font-size: 12.5px;
     font-weight: 500;
-    box-shadow: none;
-    transition: background-color 110ms ease;
 }
-button.secondary-action:hover {
-    background-color: rgba(255, 255, 255, 0.12);
+button.sec-btn:hover {
+    background-color: rgba(255, 255, 255, 0.14);
 }
-button.secondary-action:disabled {
+button.sec-btn:disabled {
     opacity: 0.35;
 }
-button.secondary-action.copied {
-    background-color: rgba(48, 209, 88, 0.16);
-    border-color: rgba(48, 209, 88, 0.38);
+button.sec-btn.copied {
+    background-color: rgba(48, 209, 88, 0.18);
+    border-color: rgba(48, 209, 88, 0.42);
     color: #5de87c;
 }
 
-/* Draggable File Row (Clean, Whole-Row Drag Target) */
-.drag-file-row {
-    background-color: rgba(255, 255, 255, 0.045);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 9px;
-    padding: 8px 10px;
-    transition: border-color 110ms ease, background-color 110ms ease;
+/* Clean Draggable File Row (~/Downloads & Ready Clip) */
+.file-row {
+    background-color: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 8px;
+    padding: 7px 10px;
 }
-.drag-file-row:hover {
+.file-row:hover {
     background-color: rgba(255, 255, 255, 0.075);
-    border-color: rgba(255, 255, 255, 0.18);
+    border-color: rgba(255, 255, 255, 0.16);
+}
+
+/* Popover Menus (Exact macOS Translucent Frosted Menu) */
+popover > contents {
+    background-color: rgba(40, 40, 44, 0.90);
+    background-image: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.06) 0%,
+        rgba(255, 255, 255, 0.01) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 12px;
+    padding: 8px;
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18), 0 16px 38px rgba(0, 0, 0, 0.60);
+}
+
+button.menu-row {
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    border-radius: 6px;
+    padding: 5px 10px;
+    min-height: 25px;
+    color: rgba(255, 255, 255, 0.88);
+    font-size: 12.5px;
+}
+button.menu-row:hover {
+    background-color: #0a84ff;
+    color: #ffffff;
+}
+
+.menu-caption {
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.40);
+    padding: 6px 4px 2px 4px;
+}
+
+checkbutton.menu-check {
+    color: rgba(255, 255, 255, 0.86);
+    font-size: 12.5px;
+    padding: 3px 4px;
+}
+checkbutton.menu-check > check {
+    background-color: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 4px;
+}
+checkbutton.menu-check > check:checked {
+    background-color: #0a84ff;
+    border-color: #0a84ff;
+    color: #ffffff;
 }
 
 .empty-label {
     font-size: 13px;
     color: rgba(255, 255, 255, 0.30);
-    font-weight: 450;
 }
-
 .empty-icon {
     color: rgba(255, 255, 255, 0.16);
 }
 
 separator.hairline {
-    background-color: rgba(255, 255, 255, 0.065);
+    background-color: rgba(255, 255, 255, 0.07);
     min-height: 1px;
 }

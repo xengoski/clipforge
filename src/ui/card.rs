@@ -8,10 +8,11 @@ use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 use std::rc::Rc;
 
-/// Borderless Apple TV / Final Cut Pro style media tile.
-/// Clean 16:9 thumbnail, single subtle duration stamp, crisp title, quiet single-line metadata.
+/// Fixed-width multi-column media tile (eliminates GTK FlowBox single-column collapse).
+/// Width is driven directly by the Finder bottom-right zoom slider.
 pub fn build_clip_tile<F>(
     clip: ClipResult,
+    tile_width: i32,
     selected: bool,
     http: Client,
     rt: tokio::runtime::Handle,
@@ -20,31 +21,35 @@ pub fn build_clip_tile<F>(
 where
     F: Fn(ClipResult, gtk4::Box) + 'static,
 {
-    let tile = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
-    tile.add_css_class("clip-tile");
+    let thumb_w = tile_width.clamp(150, 340);
+    let thumb_h = (thumb_w * 9) / 16;
+
+    let tile = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
+    tile.add_css_class("media-tile");
     if selected {
         tile.add_css_class("selected");
     }
-    tile.set_hexpand(true);
+    tile.set_halign(gtk4::Align::Start);
+    tile.set_valign(gtk4::Align::Start);
+    tile.set_size_request(thumb_w + 12, -1);
 
-    // 16:9 aspect-locked thumbnail frame
-    let aspect = gtk4::AspectFrame::new(0.5, 0.5, 16.0 / 9.0, false);
-    aspect.set_hexpand(true);
-
+    // Crisp 16:9 thumbnail box
     let overlay = gtk4::Overlay::new();
-    overlay.add_css_class("thumb-wrap");
+    overlay.add_css_class("thumb-box");
     overlay.set_overflow(gtk4::Overflow::Hidden);
+    overlay.set_size_request(thumb_w, thumb_h);
+    overlay.set_halign(gtk4::Align::Start);
+    overlay.set_valign(gtk4::Align::Start);
 
     let picture = gtk4::Picture::new();
     picture.set_content_fit(gtk4::ContentFit::Cover);
     picture.set_can_shrink(true);
-    picture.set_size_request(180, 101);
+    picture.set_size_request(thumb_w, thumb_h);
     overlay.set_child(Some(&picture));
 
-    // Single quiet duration stamp in bottom-right
     if clip.duration_secs.is_some() {
         let dur_lbl = gtk4::Label::new(Some(&clip.duration_label()));
-        dur_lbl.add_css_class("dur-stamp");
+        dur_lbl.add_css_class("dur-badge");
         dur_lbl.set_halign(gtk4::Align::End);
         dur_lbl.set_valign(gtk4::Align::End);
         dur_lbl.set_margin_end(6);
@@ -52,19 +57,22 @@ where
         overlay.add_overlay(&dur_lbl);
     }
 
-    aspect.set_child(Some(&overlay));
-    tile.append(&aspect);
+    tile.append(&overlay);
 
-    // Title
+    // Constrained-width 2-line title so FlowBox packs 3-5 clean columns per row
+    let max_chars = (thumb_w / 8).clamp(16, 40);
     let title = gtk4::Label::new(Some(&clip.title));
     title.add_css_class("tile-title");
     title.set_xalign(0.0);
     title.set_lines(2);
     title.set_wrap(true);
+    title.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
+    title.set_width_chars(max_chars.min(22));
+    title.set_max_width_chars(max_chars);
     title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
     tile.append(&title);
 
-    // Quiet single metadata line: Source · Resolution · Kind
+    // Single quiet metadata line
     let mut parts = vec![clip.source_name.clone()];
     if let Some(res) = clip.resolution_badge() {
         parts.push(res);
@@ -77,8 +85,9 @@ where
     parts.push(clip.kind.label().to_string());
 
     let meta = gtk4::Label::new(Some(&parts.join(" · ")));
-    meta.add_css_class("tile-sub");
+    meta.add_css_class("tile-meta");
     meta.set_xalign(0.0);
+    meta.set_max_width_chars(max_chars);
     meta.set_ellipsize(gtk4::pango::EllipsizeMode::End);
     tile.append(&meta);
 

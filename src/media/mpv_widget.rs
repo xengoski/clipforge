@@ -427,8 +427,8 @@ impl MpvPlayer {
         gl_area.set_has_depth_buffer(false);
         gl_area.set_has_stencil_buffer(false);
         gl_area.set_hexpand(true);
-        gl_area.set_vexpand(true);
-        gl_area.set_size_request(240, 140);
+        gl_area.set_vexpand(false);
+        gl_area.set_size_request(280, 158);
         gl_area.add_css_class("mpv-canvas");
 
         let inner = Rc::new(RefCell::new(MpvInner::new()));
