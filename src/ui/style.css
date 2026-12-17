@@ -1,0 +1,286 @@
+/* ClipForge — macOS Sequoia / Sonoma Inspired Ultra-Light Dark UI */
+
+window {
+    background-color: #141417;
+    color: #f5f5f7;
+    font-family: "SF Pro Display", "Inter", "Cantarell", sans-serif;
+    font-size: 13px;
+}
+
+headerbar.macos-titlebar {
+    background-color: #19191d;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    min-height: 48px;
+    padding: 4px 12px;
+    box-shadow: none;
+}
+
+.traffic-dot {
+    min-width: 12px;
+    min-height: 12px;
+    border-radius: 999px;
+    padding: 0;
+    margin: 0 3px;
+    border: none;
+    box-shadow: none;
+}
+.traffic-close { background-color: #ff5f57; }
+.traffic-min   { background-color: #febc2e; }
+.traffic-max   { background-color: #28c840; }
+
+/* Spotlight-style Search Pill */
+.spotlight-search {
+    background-color: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 10px;
+    padding: 4px 12px;
+    color: #f5f5f7;
+    min-height: 34px;
+    caret-color: #0a84ff;
+    transition: all 140ms ease;
+}
+.spotlight-search:focus-within {
+    background-color: rgba(255, 255, 255, 0.10);
+    border-color: #0a84ff;
+    box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.24);
+}
+
+/* Left Frosted Sidebar */
+.macos-sidebar {
+    background-color: #1a1a1f;
+    border-right: 1px solid rgba(255, 255, 255, 0.07);
+    padding: 14px 10px;
+}
+
+.brand-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: #ffffff;
+    letter-spacing: -0.2px;
+}
+
+.brand-sub {
+    font-size: 10px;
+    font-weight: 600;
+    color: #0a84ff;
+    letter-spacing: 0.7px;
+}
+
+.sidebar-section-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: rgba(235, 235, 245, 0.42);
+    letter-spacing: 0.6px;
+    margin-top: 12px;
+    margin-bottom: 4px;
+    padding-left: 8px;
+}
+
+button.sidebar-item {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    border-radius: 8px;
+    padding: 7px 10px;
+    color: rgba(245, 245, 247, 0.82);
+    font-weight: 500;
+    transition: background-color 110ms ease;
+}
+button.sidebar-item:hover {
+    background-color: rgba(255, 255, 255, 0.06);
+}
+button.sidebar-item.active {
+    background-color: rgba(10, 132, 255, 0.22);
+    color: #5ac8fa;
+    font-weight: 600;
+}
+
+.provider-stat-row {
+    font-size: 11.5px;
+    color: rgba(235, 235, 245, 0.62);
+    padding: 2px 8px;
+}
+
+.cache-meter-box {
+    background-color: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 10px;
+    padding: 9px 10px;
+    margin-top: 8px;
+}
+
+/* Filter Chip Bar */
+.filter-bar {
+    background-color: #16161a;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    padding: 8px 14px;
+}
+
+togglebutton.pill-chip {
+    background-color: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 999px;
+    padding: 3px 11px;
+    min-height: 26px;
+    font-size: 12px;
+    font-weight: 500;
+    color: rgba(245, 245, 247, 0.82);
+    box-shadow: none;
+}
+togglebutton.pill-chip:hover {
+    background-color: rgba(255, 255, 255, 0.11);
+}
+togglebutton.pill-chip:checked {
+    background-color: #0a84ff;
+    border-color: #409cff;
+    color: #ffffff;
+    font-weight: 600;
+}
+
+/* Main Grid Cards */
+.clip-card {
+    background-color: #1e1e23;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 12px;
+    padding: 8px;
+    transition: all 130ms ease;
+}
+.clip-card:hover {
+    background-color: #25252c;
+    border-color: rgba(255, 255, 255, 0.16);
+}
+.clip-card.selected {
+    border-color: #0a84ff;
+    box-shadow: 0 0 0 2px rgba(10, 132, 255, 0.28);
+}
+
+.thumb-frame {
+    background-color: #0d0d10;
+    border-radius: 8px;
+    min-height: 128px;
+}
+
+.card-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #f5f5f7;
+    margin-top: 6px;
+}
+
+.card-meta {
+    font-size: 11px;
+    color: rgba(235, 235, 245, 0.54);
+}
+
+.pill-badge {
+    border-radius: 6px;
+    padding: 2px 6px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+}
+.badge-purple { background-color: rgba(191, 90, 242, 0.24); color: #da8fff; }
+.badge-blue   { background-color: rgba(10, 132, 255, 0.24); color: #64d2ff; }
+.badge-green  { background-color: rgba(48, 209, 88, 0.22);  color: #5de87c; }
+.badge-pink   { background-color: rgba(255, 55, 95, 0.24);  color: #ff7a95; }
+.badge-amber  { background-color: rgba(255, 159, 10, 0.24); color: #ffd479; }
+.badge-teal   { background-color: rgba(100, 210, 255, 0.20); color: #70d7ff; }
+.badge-dark   { background-color: rgba(0, 0, 0, 0.72); color: #ffffff; }
+.badge-res    { background-color: rgba(255, 255, 255, 0.12); color: #ffffff; }
+
+/* Right macOS Inspector & Embedded libmpv Player */
+.inspector-pane {
+    background-color: #19191e;
+    border-left: 1px solid rgba(255, 255, 255, 0.07);
+    padding: 12px 14px;
+}
+
+.mpv-frame {
+    background-color: #09090b;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 12px;
+}
+
+.mpv-canvas {
+    border-radius: 11px;
+}
+
+.mono-time {
+    font-family: "JetBrains Mono", "SF Mono", monospace;
+    font-size: 12px;
+    font-weight: 600;
+    color: #e5e5ea;
+}
+
+.slice-pill {
+    background-color: rgba(10, 132, 255, 0.20);
+    color: #64d2ff;
+    border-radius: 999px;
+    padding: 2px 9px;
+    font-family: "JetBrains Mono", "SF Mono", monospace;
+    font-size: 11.5px;
+    font-weight: 700;
+}
+
+button.macos-btn {
+    background-color: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 8px;
+    color: #f5f5f7;
+    padding: 5px 10px;
+    font-weight: 500;
+    box-shadow: none;
+}
+button.macos-btn:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+button.macos-primary {
+    background-color: #0a84ff;
+    border: 1px solid #409cff;
+    border-radius: 9px;
+    color: #ffffff;
+    padding: 8px 14px;
+    font-weight: 700;
+    box-shadow: none;
+}
+button.macos-primary:hover {
+    background-color: #2492ff;
+}
+button.macos-primary:disabled {
+    background-color: rgba(10, 132, 255, 0.30);
+    color: rgba(255, 255, 255, 0.55);
+}
+
+/* Bottom Draggable Ready Tray (macOS Dock Feel) */
+.ready-tray {
+    background-color: #18181d;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 8px 14px;
+    min-height: 62px;
+}
+
+.tray-chip {
+    background-color: #23232a;
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 10px;
+    padding: 5px 9px;
+}
+.tray-chip:hover {
+    border-color: #0a84ff;
+    background-color: #2a2a33;
+}
+.tray-chip.pinned {
+    border-color: rgba(255, 214, 10, 0.55);
+}
+
+.toast-banner {
+    background-color: rgba(28, 28, 34, 0.94);
+    border: 1px solid rgba(10, 132, 255, 0.45);
+    border-radius: 999px;
+    padding: 7px 16px;
+    color: #ffffff;
+    font-weight: 600;
+    font-size: 12.5px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
