@@ -1,6 +1,6 @@
 [package]
 name = "clipforge"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 description = "Ultra-light native Linux macOS-inspired universal edit-clip search engine, zero-download libmpv previewer, timestamp trimmer, and drag-out clip tray"
 

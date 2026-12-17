@@ -1,11 +1,11 @@
-/* ClipForge v0.4 — Authentic macOS Sequoia / Tahoe Translucent Liquid Glass
- * High-specificity selectors under `window.clipforge-root` loaded at priority 900
- * guarantee 0% Catppuccin / Adwaita / distro GTK theme bleed.
+/* ClipForge v0.5 — True macOS Sequoia / Tahoe Selective Vibrancy Dark Appearance
+ * Only sidebar & floating popovers are frosted translucent; content & inspector are solid macOS dark graphite.
  */
 
 window.clipforge-root,
 window.clipforge-root.background {
-    background-color: rgba(24, 24, 27, 0.86);
+    /* Translucent base so Blur my Shell applies genuine Gaussian blur behind the sidebar */
+    background-color: rgba(30, 30, 34, 0.78);
     background-image: none;
     color: rgba(255, 255, 255, 0.92);
     font-family: "SF Pro Text", "Adwaita Sans", "Inter", -apple-system, sans-serif;
@@ -15,26 +15,31 @@ window.clipforge-root.background {
 
 window.clipforge-root .app-shell {
     background-color: transparent;
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.13);
     border-radius: 14px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.11);
 }
 
-/* Global GTK Chrome Reset inside ClipForge */
+/* Strip all distro GTK / Catppuccin button, entry & focus chrome inside ClipForge */
 window.clipforge-root button,
 window.clipforge-root button.toggle,
 window.clipforge-root button.text-button,
 window.clipforge-root button.image-button,
-window.clipforge-root menubutton > button {
+window.clipforge-root menubutton > button,
+window.clipforge-root entry,
+window.clipforge-root entry:focus,
+window.clipforge-root entry:focus-within {
     background-image: none;
     box-shadow: none;
     text-shadow: none;
     -gtk-icon-shadow: none;
     outline: none;
+    outline-width: 0;
+    outline-style: none;
 }
 
 /* ============================================================================
- * Traffic Lights — Exact 12x12px Geometric macOS Circles
+ * Traffic Lights — Exact 12x12px Geometric macOS Dots
  * ========================================================================== */
 window.clipforge-root .traffic-bar {
     padding: 15px 12px 10px 15px;
@@ -48,8 +53,8 @@ window.clipforge-root button.traffic {
     margin: 0;
     border-radius: 9999px;
     border: 0.5px solid rgba(0, 0, 0, 0.34);
-    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.36);
-    transition: opacity 120ms ease, background-color 120ms ease;
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.38);
+    transition: background-color 120ms ease;
 }
 window.clipforge-root button.traffic-close { background-color: #ff5f57; }
 window.clipforge-root button.traffic-close:hover { background-color: #ff7a72; }
@@ -59,16 +64,16 @@ window.clipforge-root button.traffic-max   { background-color: #28c840; }
 window.clipforge-root button.traffic-max:hover { background-color: #46dc5d; }
 
 /* ============================================================================
- * Full-Height Frosted macOS Finder Sidebar (212px Expanded / 56px Icon Rail)
+ * Full-Height Frosted macOS Finder Sidebar (ONLY translucent main pane!)
  * ========================================================================== */
 window.clipforge-root .sidebar-pane {
-    background-color: rgba(42, 42, 46, 0.44);
+    background-color: transparent;
     background-image: linear-gradient(
         180deg,
-        rgba(255, 255, 255, 0.055) 0%,
-        rgba(255, 255, 255, 0.015) 100%
+        rgba(255, 255, 255, 0.045) 0%,
+        rgba(255, 255, 255, 0.008) 100%
     );
-    border-right: 1px solid rgba(255, 255, 255, 0.09);
+    border-right: 1px solid rgba(255, 255, 255, 0.085);
 }
 
 window.clipforge-root .sidebar-list {
@@ -94,7 +99,7 @@ window.clipforge-root button.side-item {
     transition: background-color 120ms ease, color 120ms ease;
 }
 window.clipforge-root button.side-item:hover {
-    background-color: rgba(255, 255, 255, 0.075);
+    background-color: rgba(255, 255, 255, 0.08);
     color: #ffffff;
 }
 window.clipforge-root button.side-item.active {
@@ -126,17 +131,17 @@ window.clipforge-root .side-count {
 }
 
 /* ============================================================================
- * Content Area + macOS Liquid Glass Unified Floating Toolbar
+ * Solid Opaque macOS Content Area + Floating Liquid Glass Toolbar
  * ========================================================================== */
 window.clipforge-root .content-root {
-    background-color: rgba(22, 22, 25, 0.52);
+    background-color: #1c1c1e;
 }
 
 window.clipforge-root .finder-toolbar {
-    background-color: rgba(30, 30, 34, 0.45);
+    background-color: #1c1c1e;
     padding: 10px 14px;
     min-height: 50px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.065);
 }
 
 window.clipforge-root .view-title {
@@ -146,31 +151,32 @@ window.clipforge-root .view-title {
     margin-left: 6px;
 }
 
-/* Liquid Glass Pill Track */
+/* Liquid Glass Pill Track — Uniform 3px inner pad so segments NEVER touch or clip! */
 window.clipforge-root .glass-pill {
-    background-color: rgba(255, 255, 255, 0.065);
+    background-color: #27272a;
     background-image: linear-gradient(
         180deg,
-        rgba(255, 255, 255, 0.08) 0%,
-        rgba(255, 255, 255, 0.03) 100%
+        rgba(255, 255, 255, 0.065) 0%,
+        rgba(255, 255, 255, 0.02) 100%
     );
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.10);
     border-radius: 9999px;
-    padding: 2px;
-    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.16), 0 2px 6px rgba(0, 0, 0, 0.22);
+    padding: 3px;
+    min-height: 24px;
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.12), 0 1px 4px rgba(0, 0, 0, 0.24);
 }
 
-/* Standalone Glass Pill Buttons & Toggles (`button.toggle` explicitly beats Catppuccin!) */
+/* Standalone Glass Pill Buttons */
 window.clipforge-root button.pill-icon-btn,
 window.clipforge-root button.pill-icon-btn.toggle,
 window.clipforge-root menubutton.pill-icon-btn > button {
-    background-color: rgba(255, 255, 255, 0.07);
+    background-color: #27272a;
     background-image: linear-gradient(
         180deg,
-        rgba(255, 255, 255, 0.09) 0%,
-        rgba(255, 255, 255, 0.035) 100%
+        rgba(255, 255, 255, 0.065) 0%,
+        rgba(255, 255, 255, 0.02) 100%
     );
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.10);
     border-radius: 9999px;
     min-height: 28px;
     min-width: 28px;
@@ -178,86 +184,86 @@ window.clipforge-root menubutton.pill-icon-btn > button {
     color: rgba(255, 255, 255, 0.86);
     font-size: 12px;
     font-weight: 500;
-    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.16), 0 2px 6px rgba(0, 0, 0, 0.22);
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.12), 0 1px 4px rgba(0, 0, 0, 0.24);
     transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 window.clipforge-root button.pill-icon-btn:hover,
 window.clipforge-root button.pill-icon-btn.toggle:hover,
 window.clipforge-root menubutton.pill-icon-btn > button:hover {
-    background-color: rgba(255, 255, 255, 0.13);
-    border-color: rgba(255, 255, 255, 0.22);
+    background-color: #323236;
+    border-color: rgba(255, 255, 255, 0.18);
     color: #ffffff;
 }
 window.clipforge-root button.pill-icon-btn.toggle:checked,
 window.clipforge-root menubutton.pill-icon-btn.has-active > button {
-    background-color: rgba(255, 255, 255, 0.17);
-    border-color: rgba(255, 255, 255, 0.26);
+    background-color: #38383d;
+    border-color: rgba(255, 255, 255, 0.24);
     color: #ffffff;
 }
 
-/* Segmented Control Items — Pure Neutral Apple Frosted Active Thumb, ZERO Cyan, ZERO Clipping! */
-window.clipforge-root button.seg-pill,
-window.clipforge-root button.seg-pill.toggle,
-window.clipforge-root button.seg-pill.text-button {
+/* Segmented Control Buttons — Ultra-High Specificity Beats All Distro Themes, ZERO Clipping! */
+window.clipforge-root .glass-pill button.seg-pill,
+window.clipforge-root .glass-pill button.seg-pill.toggle,
+window.clipforge-root .glass-pill button.seg-pill.toggle.text-button {
     background-color: transparent;
     background-image: none;
     border: none;
     border-radius: 9999px;
-    min-height: 24px;
+    min-height: 22px;
     min-width: 0;
-    padding: 0 11px;
+    padding: 2px 12px;
     margin: 0;
     font-size: 12px;
     font-weight: 500;
     color: rgba(255, 255, 255, 0.62);
     transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
 }
-window.clipforge-root button.seg-pill:hover,
-window.clipforge-root button.seg-pill.toggle:hover {
+window.clipforge-root .glass-pill button.seg-pill:hover,
+window.clipforge-root .glass-pill button.seg-pill.toggle:hover {
     background-color: rgba(255, 255, 255, 0.06);
     color: rgba(255, 255, 255, 0.94);
 }
-window.clipforge-root button.seg-pill:checked,
-window.clipforge-root button.seg-pill.toggle:checked,
-window.clipforge-root button.seg-pill.text-button:checked {
-    background-color: rgba(255, 255, 255, 0.20);
+window.clipforge-root .glass-pill button.seg-pill:checked,
+window.clipforge-root .glass-pill button.seg-pill.toggle:checked,
+window.clipforge-root .glass-pill button.seg-pill.toggle.text-button:checked {
+    background-color: rgba(255, 255, 255, 0.18);
     background-image: linear-gradient(
         180deg,
-        rgba(255, 255, 255, 0.22) 0%,
-        rgba(255, 255, 255, 0.14) 100%
+        rgba(255, 255, 255, 0.20) 0%,
+        rgba(255, 255, 255, 0.12) 100%
     );
-    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.28), 0 1px 3px rgba(0, 0, 0, 0.26);
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.24), 0 1px 2px rgba(0, 0, 0, 0.28);
     color: #ffffff;
 }
 
-/* Compact macOS Search Capsule */
+/* Compact macOS Search Capsule — ZERO Inner Blue/Cyan Outline! */
 window.clipforge-root .search-capsule {
-    background-color: rgba(255, 255, 255, 0.07);
-    background-image: linear-gradient(
-        180deg,
-        rgba(255, 255, 255, 0.085) 0%,
-        rgba(255, 255, 255, 0.035) 100%
-    );
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background-color: #27272a;
+    border: 1px solid rgba(255, 255, 255, 0.10);
     border-radius: 9999px;
     padding: 0 11px;
     min-height: 28px;
-    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.15), 0 2px 6px rgba(0, 0, 0, 0.20);
-    transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.10);
+    transition: border-color 150ms ease, background-color 150ms ease;
 }
 window.clipforge-root .search-capsule:focus-within {
-    background-color: rgba(255, 255, 255, 0.11);
+    background-color: #2f2f34;
     border-color: rgba(255, 255, 255, 0.30);
-    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.12), inset 0 0.5px 0 rgba(255, 255, 255, 0.20);
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
 }
-window.clipforge-root entry.search-field {
+window.clipforge-root entry.search-field,
+window.clipforge-root entry.search-field:focus,
+window.clipforge-root entry.search-field:focus-within {
     background-color: transparent;
     background-image: none;
     border: none;
     box-shadow: none;
+    outline: none;
+    outline-width: 0;
     color: rgba(255, 255, 255, 0.94);
-    caret-color: #ffffff;
+    caret-color: rgba(255, 255, 255, 0.92);
     padding: 0;
+    margin: 0;
     min-height: 26px;
     font-size: 12.5px;
 }
@@ -268,7 +274,7 @@ window.clipforge-root button.flat-btn.toggle {
     background-color: transparent;
     border: none;
     border-radius: 7px;
-    padding: 4px 7px;
+    padding: 4px 6px;
     min-height: 26px;
     min-width: 26px;
     color: rgba(255, 255, 255, 0.72);
@@ -297,7 +303,7 @@ window.clipforge-root paned > separator {
     transition: background-color 140ms ease;
 }
 window.clipforge-root paned > separator:hover {
-    background-color: rgba(255, 255, 255, 0.28);
+    background-color: rgba(255, 255, 255, 0.26);
 }
 
 window.clipforge-root scrollbar {
@@ -347,7 +353,7 @@ window.clipforge-root .media-tile:hover .thumb-box {
     border-color: rgba(255, 255, 255, 0.20);
 }
 window.clipforge-root .media-tile.selected .thumb-box {
-    border: 1.5px solid rgba(255, 255, 255, 0.82);
+    border: 1.5px solid rgba(255, 255, 255, 0.85);
 }
 
 window.clipforge-root .dur-badge {
@@ -377,8 +383,8 @@ window.clipforge-root .tile-meta {
  * Bottom Finder Status Bar + Monochrome Apple Zoom Slider
  * ========================================================================== */
 window.clipforge-root .status-bar {
-    background-color: rgba(26, 26, 29, 0.50);
-    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    background-color: #1c1c1e;
+    border-top: 1px solid rgba(255, 255, 255, 0.065);
     padding: 0 14px;
     min-height: 28px;
 }
@@ -413,17 +419,27 @@ window.clipforge-root scale.zoom-slider > trough > slider {
 }
 
 /* ============================================================================
- * Right QuickTime-Style Inspector
+ * Right Solid Opaque QuickTime / Final Cut Inspector
  * ========================================================================== */
 window.clipforge-root .inspector-pane {
-    background-color: rgba(30, 30, 34, 0.48);
+    background-color: #1f1f22;
     padding: 14px 16px;
 }
 
 window.clipforge-root .video-stage {
     background-color: #08080a;
-    border-radius: 9px;
+    border-radius: 10px;
     border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+window.clipforge-root .drag-ready-pill {
+    background-color: rgba(16, 16, 19, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 9999px;
+    padding: 3px 9px;
+    font-size: 11px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.88);
 }
 
 window.clipforge-root .inspector-title {
@@ -440,13 +456,23 @@ window.clipforge-root .inspector-sub {
 window.clipforge-root .mono {
     font-family: "SF Mono", "Adwaita Mono", monospace;
     font-size: 11.5px;
-    color: rgba(255, 255, 255, 0.80);
+    color: rgba(255, 255, 255, 0.82);
 }
 
 window.clipforge-root .mono-muted {
     font-family: "SF Mono", "Adwaita Mono", monospace;
     font-size: 11px;
     color: rgba(255, 255, 255, 0.44);
+}
+
+window.clipforge-root .duration-chip {
+    background-color: rgba(255, 255, 255, 0.08);
+    border-radius: 9999px;
+    padding: 2px 8px;
+    font-family: "SF Mono", "Adwaita Mono", monospace;
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.90);
 }
 
 window.clipforge-root button.primary-btn {
@@ -459,8 +485,9 @@ window.clipforge-root button.primary-btn {
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 8px;
     color: #ffffff;
-    padding: 6px 14px;
+    padding: 5px 12px;
     min-height: 30px;
+    min-width: 0;
     font-size: 12.5px;
     font-weight: 600;
     box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.28), 0 2px 6px rgba(0, 0, 0, 0.25);
@@ -478,25 +505,26 @@ window.clipforge-root button.primary-btn:disabled {
 }
 
 window.clipforge-root button.sec-btn {
-    background-color: rgba(255, 255, 255, 0.08);
+    background-color: #2a2a2e;
     background-image: linear-gradient(
         180deg,
-        rgba(255, 255, 255, 0.09) 0%,
-        rgba(255, 255, 255, 0.03) 100%
+        rgba(255, 255, 255, 0.07) 0%,
+        rgba(255, 255, 255, 0.02) 100%
     );
-    border: 1px solid rgba(255, 255, 255, 0.11);
+    border: 1px solid rgba(255, 255, 255, 0.10);
     border-radius: 8px;
     color: rgba(255, 255, 255, 0.88);
-    padding: 6px 11px;
+    padding: 5px 10px;
     min-height: 30px;
+    min-width: 0;
     font-size: 12.5px;
     font-weight: 500;
-    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
     transition: background-color 130ms ease, border-color 130ms ease;
 }
 window.clipforge-root button.sec-btn:hover {
-    background-color: rgba(255, 255, 255, 0.14);
-    border-color: rgba(255, 255, 255, 0.20);
+    background-color: #35353a;
+    border-color: rgba(255, 255, 255, 0.18);
 }
 window.clipforge-root button.sec-btn:disabled {
     opacity: 0.35;
@@ -508,19 +536,19 @@ window.clipforge-root button.sec-btn.copied {
 }
 
 window.clipforge-root .file-row {
-    background-color: rgba(255, 255, 255, 0.045);
+    background-color: #26262a;
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 8px;
     padding: 7px 10px;
     transition: background-color 120ms ease, border-color 120ms ease;
 }
 window.clipforge-root .file-row:hover {
-    background-color: rgba(255, 255, 255, 0.08);
+    background-color: #2e2e33;
     border-color: rgba(255, 255, 255, 0.18);
 }
 
 /* ============================================================================
- * Floating macOS Frosted Popover Menus (Zero Arrow, Crisp 15px Checkboxes)
+ * Floating macOS Frosted Popover Menus
  * ========================================================================== */
 popover.macos-pop > contents,
 window.clipforge-root popover.macos-pop > contents {
@@ -543,7 +571,7 @@ popover.macos-pop button.seg-pill.text-button {
     background-image: none;
     border: none;
     border-radius: 9999px;
-    min-height: 24px;
+    min-height: 22px;
     min-width: 0;
     padding: 0 8px;
     margin: 0;
@@ -554,13 +582,13 @@ popover.macos-pop button.seg-pill.text-button {
 }
 popover.macos-pop button.seg-pill.toggle:checked,
 popover.macos-pop button.seg-pill.text-button:checked {
-    background-color: rgba(255, 255, 255, 0.20);
+    background-color: rgba(255, 255, 255, 0.18);
     background-image: linear-gradient(
         180deg,
-        rgba(255, 255, 255, 0.22) 0%,
-        rgba(255, 255, 255, 0.14) 100%
+        rgba(255, 255, 255, 0.20) 0%,
+        rgba(255, 255, 255, 0.12) 100%
     );
-    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.26), 0 1px 3px rgba(0, 0, 0, 0.24);
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.24), 0 1px 2px rgba(0, 0, 0, 0.26);
     color: #ffffff;
 }
 

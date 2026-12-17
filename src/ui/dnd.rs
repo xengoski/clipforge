@@ -4,49 +4,66 @@ use gtk4::glib;
 use gtk4::prelude::*;
 use std::path::{Path, PathBuf};
 
-/// Attach Wayland + X11 Drag-and-Drop OUT that works across:
-/// - Raw Wayland/winit/GLFW/SDL apps like Concat (negotiates `text/uri-list` first!)
-/// - Chromium / Electron / CapCut Web / Discord (`text/uri-list` + `gdk::FileList`)
-/// - Native GTK / Qt / Nautilus / Kdenlive / DaVinci Resolve (`gdk::FileList` + `text/uri-list`)
-pub fn attach_file_drag_source<W: IsA<gtk4::Widget>>(widget: &W, file_path: PathBuf) {
+/// Attach Wayland + X11 Drag-and-Drop OUT backed by a dynamic file path slot
+/// (used directly on the 16:9 video preview stage so dragging the preview drops the ready clip!).
+pub fn attach_dynamic_file_drag_source<W: IsA<gtk4::Widget>>(
+    widget: &W,
+    path_slot: std::rc::Rc<std::cell::RefCell<Option<PathBuf>>>,
+) {
     let drag = gtk4::DragSource::new();
-    // Advertise COPY | MOVE | LINK so strict drop targets (like winit/Concat/Qt) always match
     drag.set_actions(gdk::DragAction::COPY | gdk::DragAction::MOVE | gdk::DragAction::LINK);
 
-    let path_prepare = file_path.clone();
     drag.connect_prepare(move |_src, _x, _y| {
-        if !path_prepare.exists() {
-            return None;
-        }
-        let abs = std::fs::canonicalize(&path_prepare).unwrap_or_else(|_| path_prepare.clone());
-        let uri = gio::File::for_path(&abs).uri().to_string();
-
-        // Put pure RFC-2483 `text/uri-list` FIRST so raw Wayland clients (Concat, winit, Electron)
-        // immediately negotiate `text/uri-list` without getting tripped by portal MIME types.
-        let uri_bytes = glib::Bytes::from_owned(format!("{uri}\r\n").into_bytes());
-        let uri_provider = gdk::ContentProvider::for_bytes("text/uri-list", &uri_bytes);
-
-        let gnome_bytes = glib::Bytes::from_owned(format!("copy\n{uri}").into_bytes());
-        let gnome_provider =
-            gdk::ContentProvider::for_bytes("x-special/gnome-copied-files", &gnome_bytes);
-
-        let plain_bytes = glib::Bytes::from_owned(abs.to_string_lossy().into_owned().into_bytes());
-        let plain_provider =
-            gdk::ContentProvider::for_bytes("text/plain;charset=utf-8", &plain_bytes);
-
-        let gfile = gio::File::for_path(&abs);
-        let file_list = gdk::FileList::from_array(&[gfile]);
-        let fl_provider = gdk::ContentProvider::for_value(&file_list.to_value());
-
-        Some(gdk::ContentProvider::new_union(&[
-            uri_provider,
-            gnome_provider,
-            fl_provider,
-            plain_provider,
-        ]))
+        let path = path_slot.borrow().clone()?;
+        build_file_content_provider(&path)
     });
 
-    // Show a crisp native drag icon so drag feedback is unmistakable
+    drag.connect_drag_begin(move |src, _drag| {
+        if let Some(w) = src.widget() {
+            let paintable = gtk4::WidgetPaintable::new(Some(&w));
+            src.set_icon(Some(&paintable), 24, 16);
+        }
+    });
+
+    widget.add_controller(drag);
+}
+
+fn build_file_content_provider(path: &Path) -> Option<gdk::ContentProvider> {
+    if !path.exists() {
+        return None;
+    }
+    let abs = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let uri = gio::File::for_path(&abs).uri().to_string();
+
+    let uri_bytes = glib::Bytes::from_owned(format!("{uri}\r\n").into_bytes());
+    let uri_provider = gdk::ContentProvider::for_bytes("text/uri-list", &uri_bytes);
+
+    let gnome_bytes = glib::Bytes::from_owned(format!("copy\n{uri}").into_bytes());
+    let gnome_provider =
+        gdk::ContentProvider::for_bytes("x-special/gnome-copied-files", &gnome_bytes);
+
+    let plain_bytes = glib::Bytes::from_owned(abs.to_string_lossy().into_owned().into_bytes());
+    let plain_provider =
+        gdk::ContentProvider::for_bytes("text/plain;charset=utf-8", &plain_bytes);
+
+    let gfile = gio::File::for_path(&abs);
+    let file_list = gdk::FileList::from_array(&[gfile]);
+    let fl_provider = gdk::ContentProvider::for_value(&file_list.to_value());
+
+    Some(gdk::ContentProvider::new_union(&[
+        uri_provider,
+        gnome_provider,
+        fl_provider,
+        plain_provider,
+    ]))
+}
+
+pub fn attach_file_drag_source<W: IsA<gtk4::Widget>>(widget: &W, file_path: PathBuf) {
+    let drag = gtk4::DragSource::new();
+    drag.set_actions(gdk::DragAction::COPY | gdk::DragAction::MOVE | gdk::DragAction::LINK);
+
+    drag.connect_prepare(move |_src, _x, _y| build_file_content_provider(&file_path));
+
     drag.connect_drag_begin(move |src, _drag| {
         if let Some(w) = src.widget() {
             let paintable = gtk4::WidgetPaintable::new(Some(&w));

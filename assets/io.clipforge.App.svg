@@ -1,18 +1,83 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#23232b"/>
-      <stop offset="100%" stop-color="#111115"/>
+    <!-- Soft Apple macOS dock drop shadow -->
+    <filter id="dockShadow" x="-12%" y="-10%" width="124%" height="128%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#000000" flood-opacity="0.46"/>
+    </filter>
+    <!-- Studio obsidian squircle body -->
+    <linearGradient id="bodyGrad" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#34343c"/>
+      <stop offset="48%" stop-color="#1d1d22"/>
+      <stop offset="100%" stop-color="#0e0e11"/>
     </linearGradient>
-    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#5ac8fa"/>
-      <stop offset="100%" stop-color="#0a84ff"/>
+    <!-- Subtle overhead glass dome sheen -->
+    <radialGradient id="topSheen" cx="50%" cy="14%" r="68%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.20"/>
+      <stop offset="55%" stop-color="#ffffff" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.0"/>
+    </radialGradient>
+    <!-- Specular rim stroke -->
+    <linearGradient id="rimStroke" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.34"/>
+      <stop offset="45%" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.14"/>
     </linearGradient>
+    <!-- Frosted inner aperture card -->
+    <linearGradient id="apertureGrad" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0%" stop-color="#2a2a32"/>
+      <stop offset="100%" stop-color="#141418"/>
+    </linearGradient>
+    <!-- Iconic QuickTime / Final Cut trim amber-gold accent -->
+    <linearGradient id="trimGold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffe14d"/>
+      <stop offset="100%" stop-color="#f5a623"/>
+    </linearGradient>
+    <!-- Crisp silver-white optical play prism -->
+    <linearGradient id="prismGrad" x1="0.2" y1="0" x2="0.85" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="60%" stop-color="#e4e4ec"/>
+      <stop offset="100%" stop-color="#b8b8c4"/>
+    </linearGradient>
+    <filter id="prismGlow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000000" flood-opacity="0.55"/>
+    </filter>
   </defs>
-  <rect x="8" y="8" width="112" height="112" rx="26" fill="url(#bg)" stroke="rgba(255,255,255,0.14)" stroke-width="2"/>
-  <rect x="24" y="86" width="80" height="10" rx="5" fill="rgba(255,255,255,0.12)"/>
-  <rect x="42" y="84" width="44" height="14" rx="4" fill="url(#accent)" opacity="0.45"/>
-  <rect x="40" y="81" width="6" height="20" rx="3" fill="#0a84ff"/>
-  <rect x="82" y="81" width="6" height="20" rx="3" fill="#0a84ff"/>
-  <path d="M51 34 L85 54 L51 74 Z" fill="url(#accent)"/>
+
+  <!-- Continuous macOS Squircle Base -->
+  <g filter="url(#dockShadow)">
+    <rect x="44" y="38" width="424" height="424" rx="96" fill="url(#bodyGrad)"/>
+    <rect x="44" y="38" width="424" height="424" rx="96" fill="url(#topSheen)"/>
+    <rect x="45.5" y="39.5" width="421" height="421" rx="94.5" fill="none" stroke="url(#rimStroke)" stroke-width="3"/>
+  </g>
+
+  <!-- Recessed Cinema Viewport Frame -->
+  <rect x="96" y="106" width="320" height="202" rx="34" fill="url(#apertureGrad)" stroke="rgba(255,255,255,0.12)" stroke-width="2.5"/>
+  <rect x="104" y="114" width="304" height="186" rx="28" fill="#09090b" opacity="0.72"/>
+
+  <!-- Precision Play Prism -->
+  <g filter="url(#prismGlow)">
+    <path d="M214 156 C214 146 225 140 234 145 L322 197 C331 202 331 215 322 220 L234 272 C225 277 214 271 214 261 Z" fill="url(#prismGrad)"/>
+  </g>
+
+  <!-- QuickTime-Inspired Precision Trim Track -->
+  <rect x="96" y="344" width="320" height="46" rx="14" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.09)" stroke-width="2"/>
+
+  <!-- Subtle Filmstrip Tick Marks -->
+  <g fill="rgba(255,255,255,0.14)">
+    <rect x="118" y="357" width="4" height="20" rx="2"/>
+    <rect x="138" y="357" width="4" height="20" rx="2"/>
+    <rect x="370" y="357" width="4" height="20" rx="2"/>
+    <rect x="390" y="357" width="4" height="20" rx="2"/>
+  </g>
+
+  <!-- Highlighted Precision Trim Bracket -->
+  <rect x="162" y="339" width="188" height="56" rx="14" fill="rgba(255,214,10,0.16)" stroke="url(#trimGold)" stroke-width="6"/>
+  <!-- Left & Right Handle Grips -->
+  <rect x="158" y="336" width="22" height="62" rx="10" fill="url(#trimGold)"/>
+  <rect x="167" y="355" width="4" height="24" rx="2" fill="#1c1c1e" opacity="0.75"/>
+  <rect x="332" y="336" width="22" height="62" rx="10" fill="url(#trimGold)"/>
+  <rect x="341" y="355" width="4" height="24" rx="2" fill="#1c1c1e" opacity="0.75"/>
+
+  <!-- Crisp White Playhead -->
+  <rect x="252" y="331" width="8" height="72" rx="4" fill="#ffffff"/>
 </svg>

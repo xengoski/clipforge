@@ -32,7 +32,7 @@ pub async fn resolve_stream_urls(
 
     let fmt = match max_height {
         Some(h) => format!(
-            "bestvideo[height<={h}][ext=mp4]+bestaudio[ext=m4a]/best[height<={h}][ext=mp4]/best[height<={h}]/best"
+            "best[height<={h}][ext=mp4]/bestvideo[height<={h}][ext=mp4]+bestaudio[ext=m4a]/best[height<={h}]/best"
         ),
         None => "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best".to_string(),
     };
@@ -254,10 +254,15 @@ pub async fn trim_to_destination(
     Ok(cached)
 }
 
-pub fn suggested_download_path(title: &str, start: f64, end: f64, codec: ExportCodec) -> PathBuf {
-    let dl_dir = dirs::download_dir()
+pub fn clipforge_downloads_dir() -> PathBuf {
+    dirs::download_dir()
         .or_else(dirs::video_dir)
-        .unwrap_or_else(AppConfig::clips_cache_dir);
+        .unwrap_or_else(AppConfig::clips_cache_dir)
+        .join("ClipForge")
+}
+
+pub fn suggested_download_path(title: &str, start: f64, end: f64, codec: ExportCodec) -> PathBuf {
+    let dl_dir = clipforge_downloads_dir();
     let slug = sanitize_filename(title);
     let fname = format!("{slug}_{:.1}s-{:.1}s.{}", start.max(0.0), end.max(0.5), codec.extension());
     dl_dir.join(fname)

@@ -1,11 +1,13 @@
 use crate::cache::CacheManager;
 use crate::config::AppConfig;
+use crate::media::trimmer::clipforge_downloads_dir;
 use crate::model::{Category, ClipResult, DurationFilter, SearchModifiers, SearchQuery, SortOrder};
 use crate::providers::{aggregate_search, build_http_client, filter_clips};
 use crate::ui::card::build_clip_tile;
 use crate::ui::dnd::{attach_file_drag_source, copy_file_to_clipboard, sym_icon};
 use crate::ui::preview_panel::PreviewPanel;
 use gtk4::gdk;
+use gtk4::gio;
 use gtk4::glib;
 use gtk4::prelude::*;
 use std::cell::RefCell;
@@ -216,6 +218,7 @@ pub fn build_main_window(
     // macOS Glass Pill Segmented Control: All | Twixtor | Raw | Scenepack
     let seg_capsule = gtk4::Box::new(gtk4::Orientation::Horizontal, 2);
     seg_capsule.add_css_class("glass-pill");
+    seg_capsule.set_valign(gtk4::Align::Center);
     let seg_all = make_seg_pill("All", true);
     let seg_twixtor = make_seg_pill("Twixtor", false);
     let seg_raw = make_seg_pill("Raw", false);
@@ -372,10 +375,10 @@ pub fn build_main_window(
     let inner_paned = gtk4::Paned::new(gtk4::Orientation::Horizontal);
     inner_paned.set_shrink_start_child(false);
     inner_paned.set_resize_start_child(true);
-    inner_paned.set_shrink_end_child(true);
+    inner_paned.set_shrink_end_child(false);
     inner_paned.set_resize_end_child(false);
     inner_paned.set_vexpand(true);
-    inner_paned.set_position(760);
+    inner_paned.set_position(740);
 
     let center_stack = gtk4::Stack::new();
     center_stack.set_transition_type(gtk4::StackTransitionType::Crossfade);
@@ -488,7 +491,7 @@ pub fn build_main_window(
         refresh_downloads.clone(),
     );
     *preview_slot.borrow_mut() = Some(preview.clone());
-    preview.root.set_size_request(280, -1);
+    preview.root.set_size_request(360, -1);
     inner_paned.set_end_child(Some(&preview.root));
 
     right_root.append(&inner_paned);
@@ -1133,6 +1136,7 @@ fn make_sidebar_nav(icon: &str, text: &str) -> (gtk4::Button, SidebarRowWidgets)
 fn make_seg_pill(label: &str, active: bool) -> gtk4::ToggleButton {
     let b = gtk4::ToggleButton::with_label(label);
     b.add_css_class("seg-pill");
+    b.set_valign(gtk4::Align::Center);
     b.set_active(active);
     b
 }
@@ -1207,15 +1211,13 @@ fn wire_dur_seg(
 }
 
 fn device_downloads_dir() -> PathBuf {
-    dirs::download_dir().unwrap_or_else(|| {
-        dirs::home_dir()
-            .unwrap_or_else(|| PathBuf::from("/tmp"))
-            .join("Downloads")
-    })
+    let dir = clipforge_downloads_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    dir
 }
 
-/// Reads real video files directly from the user's device `~/Downloads` folder,
-/// sorted newest first, ready to preview in libmpv, copy, or drag into Concat / editors.
+/// Lists ONLY clips downloaded by ClipForge in `~/Downloads/ClipForge/`
+/// (never touches or exposes unrelated personal files in `~/Downloads`).
 fn populate_device_downloads(
     list_box: &gtk4::Box,
     count_lbl: &gtk4::Label,
@@ -1352,18 +1354,19 @@ fn populate_device_downloads(
         }
         row.append(&rev_b);
 
-        // Delete file from ~/Downloads
+        // Move file safely to system Trash (never permanent rm)
         let del_b = gtk4::Button::new();
         del_b.add_css_class("flat-btn");
         del_b.set_child(Some(&sym_icon("edit-delete-symbolic", 14)));
-        del_b.set_tooltip_text(Some("Delete File"));
+        del_b.set_tooltip_text(Some("Move to Trash"));
         {
             let p = path.clone();
             let lb = list_box.clone();
             let cl = count_lbl.clone();
             let ps = preview_slot.clone();
             del_b.connect_clicked(move |_| {
-                let _ = std::fs::remove_file(&p);
+                let gfile = gio::File::for_path(&p);
+                let _ = gfile.trash(gio::Cancellable::NONE);
                 populate_device_downloads(&lb, &cl, ps.clone());
             });
         }

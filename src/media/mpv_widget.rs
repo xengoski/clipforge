@@ -299,7 +299,10 @@ impl MpvInner {
         if self.handle.is_null() {
             return;
         }
-        // Clear any previous external audio track
+        // Reset previous playback & A-B loop cleanly before switching clips
+        self.set_prop_str("ab-loop-a", "no");
+        self.set_prop_str("ab-loop-b", "no");
+        self.command(&["stop"]);
         self.set_prop_str("audio-files", "");
         if let Some(aud) = audio_url {
             self.set_prop_str("audio-files", aud);
@@ -435,7 +438,7 @@ impl MpvPlayer {
         gl_area.set_has_depth_buffer(false);
         gl_area.set_has_stencil_buffer(false);
         gl_area.set_hexpand(true);
-        gl_area.set_vexpand(false);
+        gl_area.set_vexpand(true);
         gl_area.set_size_request(280, 158);
         gl_area.add_css_class("mpv-canvas");
 

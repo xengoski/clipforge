@@ -6,7 +6,9 @@ use crate::media::trimmer::{
 use crate::model::{
     format_timestamp_precise, CachedClip, Category, ClipResult, ExportCodec,
 };
-use crate::ui::dnd::{attach_file_drag_source, copy_file_to_clipboard, sym_icon};
+use crate::ui::dnd::{
+    attach_dynamic_file_drag_source, attach_file_drag_source, copy_file_to_clipboard, sym_icon,
+};
 use gtk4::cairo;
 use gtk4::gio;
 use gtk4::glib;
@@ -37,6 +39,8 @@ struct TrimState {
     drag_target: DragTarget,
     codec: ExportCodec,
     busy: bool,
+    load_gen: u64,
+    prep_gen: u64,
 }
 
 impl Default for TrimState {
@@ -53,6 +57,8 @@ impl Default for TrimState {
             drag_target: DragTarget::None,
             codec: ExportCodec::Mp4H264,
             busy: false,
+            load_gen: 0,
+            prep_gen: 0,
         }
     }
 }
@@ -62,11 +68,15 @@ pub struct PreviewPanel {
     pub root: gtk4::Stack,
     pub player: MpvPlayer,
     state: Rc<RefCell<TrimState>>,
+    drag_ready_path: Rc<RefCell<Option<PathBuf>>>,
+    drag_pill: gtk4::Box,
+    stage_spinner: gtk4::Spinner,
     title_lbl: gtk4::Label,
     meta_lbl: gtk4::Label,
-    time_pos_lbl: gtk4::Label,
-    range_lbl: gtk4::Label,
+    in_lbl: gtk4::Label,
     slice_lbl: gtk4::Label,
+    out_lbl: gtk4::Label,
+    time_pos_lbl: gtk4::Label,
     timeline: gtk4::DrawingArea,
     play_btn: gtk4::Button,
     dl_btn: gtk4::Button,
@@ -75,6 +85,7 @@ pub struct PreviewPanel {
     open_btn: gtk4::Button,
     ready_slot: gtk4::Box,
     preview_max_height: u32,
+    schedule_bg_prep: Rc<dyn Fn()>,
     rt: tokio::runtime::Handle,
 }
 
@@ -88,12 +99,12 @@ impl PreviewPanel {
     ) -> Self {
         let stack = gtk4::Stack::new();
         stack.set_transition_type(gtk4::StackTransitionType::Crossfade);
-        stack.set_transition_duration(120);
+        stack.set_transition_duration(150);
         stack.set_vexpand(true);
         stack.set_hexpand(true);
 
         // ====================================================================
-        // Empty State (Pure Calm Negative Space)
+        // Empty State
         // ====================================================================
         let empty_box = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
         empty_box.add_css_class("inspector-pane");
@@ -115,7 +126,7 @@ impl PreviewPanel {
         stack.add_named(&empty_box, Some("empty"));
 
         // ====================================================================
-        // Active QuickTime-Style Inspector (Anchored Top — Zero Black Void!)
+        // Active QuickTime / Final Cut Inspector
         // ====================================================================
         let scroll = gtk4::ScrolledWindow::new();
         scroll.set_hscrollbar_policy(gtk4::PolicyType::Never);
@@ -127,24 +138,62 @@ impl PreviewPanel {
         content.set_valign(gtk4::Align::Start);
         content.set_hexpand(true);
 
-        // 16:9 Top-Anchored Video Stage (resizes width smoothly, never stretches vertically into black void)
+        // Edge-to-Edge 16:9 libmpv Preview Stage (Click = Play/Pause, Drag = Drop Clip into Concat!)
         let aspect = gtk4::AspectFrame::new(0.5, 0.0, 16.0 / 9.0, false);
         aspect.set_hexpand(true);
         aspect.set_vexpand(false);
         aspect.set_valign(gtk4::Align::Start);
 
-        let stage = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
-        stage.add_css_class("video-stage");
-        stage.set_overflow(gtk4::Overflow::Hidden);
-        stage.set_vexpand(false);
+        let video_overlay = gtk4::Overlay::new();
+        video_overlay.add_css_class("video-stage");
+        video_overlay.set_overflow(gtk4::Overflow::Hidden);
+        video_overlay.set_hexpand(true);
+        video_overlay.set_vexpand(true);
+
         let player = MpvPlayer::new();
-        stage.append(&player.widget);
-        aspect.set_child(Some(&stage));
+        video_overlay.set_child(Some(&player.widget));
+
+        // Subtle centered spinner shown while resolving new clip
+        let stage_spinner = gtk4::Spinner::new();
+        stage_spinner.set_halign(gtk4::Align::Center);
+        stage_spinner.set_valign(gtk4::Align::Center);
+        stage_spinner.set_size_request(24, 24);
+        stage_spinner.set_visible(false);
+        video_overlay.add_overlay(&stage_spinner);
+
+        // Subtle top-right "Drag" indicator pill once slice is prepped & directly draggable off preview!
+        let drag_pill = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+        drag_pill.add_css_class("drag-ready-pill");
+        drag_pill.set_halign(gtk4::Align::End);
+        drag_pill.set_valign(gtk4::Align::Start);
+        drag_pill.set_margin_top(8);
+        drag_pill.set_margin_end(8);
+        drag_pill.append(&sym_icon("list-drag-handle-symbolic", 12));
+        drag_pill.append(&gtk4::Label::new(Some("Drag")));
+        drag_pill.set_visible(false);
+        video_overlay.add_overlay(&drag_pill);
+
+        let drag_ready_path: Rc<RefCell<Option<PathBuf>>> = Rc::new(RefCell::new(None));
+        attach_dynamic_file_drag_source(&video_overlay, drag_ready_path.clone());
+
+        // Single click on video toggles Play/Pause
+        {
+            let p = player.clone();
+            let click = gtk4::GestureClick::new();
+            click.connect_released(move |_, n_press, _, _| {
+                if n_press == 1 {
+                    p.toggle_pause();
+                }
+            });
+            video_overlay.add_controller(click);
+        }
+
+        aspect.set_child(Some(&video_overlay));
         content.append(&aspect);
 
         let state = Rc::new(RefCell::new(TrimState::default()));
 
-        // Minimal Transport Row
+        // Compact Transport Bar (guaranteed to fit cleanly down to 330px width!)
         let transport = gtk4::Box::new(gtk4::Orientation::Horizontal, 2);
         let prev_f = make_flat_icon("media-skip-backward-symbolic", "Previous Frame");
         let play_btn = make_flat_icon("media-playback-start-symbolic", "Play / Pause");
@@ -185,27 +234,29 @@ impl PreviewPanel {
         transport.append(&time_pos_lbl);
         content.append(&transport);
 
-        // QuickTime Trim Rail
+        // Authentic QuickTime Golden-Amber Precision Trim Bar
         let timeline = gtk4::DrawingArea::new();
-        timeline.set_size_request(220, 32);
+        timeline.set_size_request(200, 42);
         timeline.set_hexpand(true);
         {
             let st = state.clone();
             timeline.set_draw_func(move |_area, cr, w, h| {
-                draw_quicktime_rail(cr, w as f64, h as f64, &st.borrow());
+                draw_quicktime_trim_bar(cr, w as f64, h as f64, &st.borrow());
             });
         }
         content.append(&timeline);
 
-        let range_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
-        let range_lbl = gtk4::Label::new(Some("00:00.0 — 00:08.0"));
-        range_lbl.add_css_class("mono-muted");
-        range_lbl.set_hexpand(true);
-        range_lbl.set_xalign(0.0);
+        // Symmetric 3-Point Time Readout: IN · Duration Chip · OUT
+        let range_row = gtk4::CenterBox::new();
+        let in_lbl = gtk4::Label::new(Some("00:00.0"));
+        in_lbl.add_css_class("mono-muted");
         let slice_lbl = gtk4::Label::new(Some("8.0s"));
-        slice_lbl.add_css_class("mono");
-        range_row.append(&range_lbl);
-        range_row.append(&slice_lbl);
+        slice_lbl.add_css_class("duration-chip");
+        let out_lbl = gtk4::Label::new(Some("00:08.0"));
+        out_lbl.add_css_class("mono-muted");
+        range_row.set_start_widget(Some(&in_lbl));
+        range_row.set_center_widget(Some(&slice_lbl));
+        range_row.set_end_widget(Some(&out_lbl));
         content.append(&range_row);
 
         let sep = gtk4::Separator::new(gtk4::Orientation::Horizontal);
@@ -230,7 +281,7 @@ impl PreviewPanel {
         info_box.append(&meta_lbl);
         content.append(&info_box);
 
-        // Format Selector
+        // Format Picker
         let fmt_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
         let fmt_caption = gtk4::Label::new(Some("Format"));
         fmt_caption.add_css_class("inspector-sub");
@@ -274,7 +325,7 @@ impl PreviewPanel {
         fmt_row.append(&codec_mb);
         content.append(&fmt_row);
 
-        // Primary Actions: Download | Save As… | Copy | Open
+        // Compact Non-Clipping Action Row: Download | Save As | Copy | Open
         let actions = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
 
         let dl_btn = gtk4::Button::new();
@@ -285,7 +336,7 @@ impl PreviewPanel {
         dl_inner.append(&sym_icon("folder-download-symbolic", 14));
         dl_inner.append(&gtk4::Label::new(Some("Download")));
         dl_btn.set_child(Some(&dl_inner));
-        dl_btn.set_tooltip_text(Some("Save trimmed clip to ~/Downloads"));
+        dl_btn.set_tooltip_text(Some("Save trimmed clip to ~/Downloads/ClipForge"));
 
         let save_as_btn = gtk4::Button::new();
         save_as_btn.add_css_class("sec-btn");
@@ -322,24 +373,101 @@ impl PreviewPanel {
         stack.set_visible_child_name("empty");
 
         // ====================================================================
-        // Timeline Dragging
+        // Debounced Background Auto-Prep for Instant Video-Preview Drag-Out!
+        // ====================================================================
+        let schedule_bg_prep: Rc<dyn Fn()> = {
+            let st = state.clone();
+            let rt_h = rt.clone();
+            let cache_c = cache.clone();
+            let drp = drag_ready_path.clone();
+            let dp = drag_pill.clone();
+            let vo = video_overlay.clone();
+            Rc::new(move || {
+                let gen = {
+                    let mut s = st.borrow_mut();
+                    s.prep_gen += 1;
+                    s.prep_gen
+                };
+                *drp.borrow_mut() = None;
+                dp.set_visible(false);
+                vo.set_cursor_from_name(Some("pointer"));
+
+                let st_t = st.clone();
+                let rt_t = rt_h.clone();
+                let cache_t = cache_c.clone();
+                let drp_t = drp.clone();
+                let dp_t = dp.clone();
+                let vo_t = vo.clone();
+                glib::timeout_add_local_once(std::time::Duration::from_millis(750), move || {
+                    let (clip, cat, in_s, out_s, codec) = {
+                        let s = st_t.borrow();
+                        if s.prep_gen != gen || s.busy {
+                            return;
+                        }
+                        let Some(clip) = s.clip.clone() else { return };
+                        if !clip.is_streamable() {
+                            return;
+                        }
+                        (clip, s.category, s.in_secs, s.out_secs, s.codec)
+                    };
+                    // Only auto-prep slices <= 30s so background work stays ultra-light
+                    if (out_s - in_s) > 30.0 {
+                        return;
+                    }
+                    let (tx, rx) = tokio::sync::oneshot::channel();
+                    rt_t.spawn(async move {
+                        let res = trim_to_destination(
+                            &clip,
+                            cat.slug(),
+                            in_s,
+                            out_s,
+                            codec,
+                            &cache_t,
+                            None,
+                        )
+                        .await;
+                        let _ = tx.send(res);
+                    });
+
+                    let st_done = st_t.clone();
+                    let drp_d = drp_t.clone();
+                    let dp_d = dp_t.clone();
+                    let vo_d = vo_t.clone();
+                    glib::MainContext::default().spawn_local(async move {
+                        if let Ok(Ok(cached)) = rx.await {
+                            if st_done.borrow().prep_gen == gen {
+                                *drp_d.borrow_mut() = Some(cached.file_path);
+                                dp_d.set_visible(true);
+                                vo_d.set_cursor_from_name(Some("grab"));
+                            }
+                        }
+                    });
+                });
+            })
+        };
+
+        // ====================================================================
+        // QuickTime Trim Bar Pointer Dragging
         // ====================================================================
         {
             let st = state.clone();
             let p = player.clone();
             let tl = timeline.clone();
-            let r_l = range_lbl.clone();
-            let s_l = slice_lbl.clone();
+            let in_l = in_lbl.clone();
+            let sl_l = slice_lbl.clone();
+            let out_l = out_lbl.clone();
+            let prep = schedule_bg_prep.clone();
             let drag = gtk4::GestureDrag::new();
             let start_x = Rc::new(RefCell::new(0.0_f64));
 
-            let (st_b, p_b, tl_b, sx_b, r_b, s_b) = (
+            let (st_b, p_b, tl_b, sx_b, il_b, sl_b, ol_b) = (
                 st.clone(),
                 p.clone(),
                 tl.clone(),
                 start_x.clone(),
-                r_l.clone(),
-                s_l.clone(),
+                in_l.clone(),
+                sl_l.clone(),
+                out_l.clone(),
             );
             drag.connect_drag_begin(move |_, x, _| {
                 *sx_b.borrow_mut() = x;
@@ -349,9 +477,9 @@ impl PreviewPanel {
                 let in_x = time_to_x(s.in_secs, dur, w);
                 let out_x = time_to_x(s.out_secs, dur, w);
 
-                if (x - in_x).abs() <= 14.0 {
+                if (x - in_x).abs() <= 16.0 {
                     s.drag_target = DragTarget::InHandle;
-                } else if (x - out_x).abs() <= 14.0 {
+                } else if (x - out_x).abs() <= 16.0 {
                     s.drag_target = DragTarget::OutHandle;
                 } else {
                     s.drag_target = DragTarget::Playhead;
@@ -359,17 +487,18 @@ impl PreviewPanel {
                     s.pos = t;
                     p_b.seek_absolute(t);
                 }
-                update_range_labels(&s, &r_b, &s_b);
+                update_range_labels(&s, &il_b, &sl_b, &ol_b);
                 tl_b.queue_draw();
             });
 
-            let (st_u, p_u, tl_u, sx_u, r_u, s_u) = (
+            let (st_u, p_u, tl_u, sx_u, il_u, sl_u, ol_u) = (
                 st.clone(),
                 p.clone(),
                 tl.clone(),
                 start_x.clone(),
-                r_l.clone(),
-                s_l.clone(),
+                in_l.clone(),
+                sl_l.clone(),
+                out_l.clone(),
             );
             drag.connect_drag_update(move |_, dx, _| {
                 let x = *sx_u.borrow() + dx;
@@ -400,13 +529,20 @@ impl PreviewPanel {
                     }
                     DragTarget::None => {}
                 }
-                update_range_labels(&s, &r_u, &s_u);
+                update_range_labels(&s, &il_u, &sl_u, &ol_u);
                 tl_u.queue_draw();
             });
 
             let st_e = st.clone();
             drag.connect_drag_end(move |_, _, _| {
+                let changed_trim = matches!(
+                    st_e.borrow().drag_target,
+                    DragTarget::InHandle | DragTarget::OutHandle
+                );
                 st_e.borrow_mut().drag_target = DragTarget::None;
+                if changed_trim {
+                    prep();
+                }
             });
             timeline.add_controller(drag);
         }
@@ -438,8 +574,10 @@ impl PreviewPanel {
             let p = player.clone();
             let st = state.clone();
             let tl = timeline.clone();
-            let r_l = range_lbl.clone();
-            let s_l = slice_lbl.clone();
+            let il = in_lbl.clone();
+            let sl = slice_lbl.clone();
+            let ol = out_lbl.clone();
+            let prep = schedule_bg_prep.clone();
             set_in_btn.connect_clicked(move |_| {
                 let pos = p.time_pos();
                 let mut s = st.borrow_mut();
@@ -447,16 +585,20 @@ impl PreviewPanel {
                 if s.ab_loop {
                     p.set_ab_loop(Some(s.in_secs), Some(s.out_secs));
                 }
-                update_range_labels(&s, &r_l, &s_l);
+                update_range_labels(&s, &il, &sl, &ol);
+                drop(s);
                 tl.queue_draw();
+                prep();
             });
         }
         {
             let p = player.clone();
             let st = state.clone();
             let tl = timeline.clone();
-            let r_l = range_lbl.clone();
-            let s_l = slice_lbl.clone();
+            let il = in_lbl.clone();
+            let sl = slice_lbl.clone();
+            let ol = out_lbl.clone();
+            let prep = schedule_bg_prep.clone();
             set_out_btn.connect_clicked(move |_| {
                 let pos = p.time_pos();
                 let mut s = st.borrow_mut();
@@ -465,8 +607,10 @@ impl PreviewPanel {
                 if s.ab_loop {
                     p.set_ab_loop(Some(s.in_secs), Some(s.out_secs));
                 }
-                update_range_labels(&s, &r_l, &s_l);
+                update_range_labels(&s, &il, &sl, &ol);
+                drop(s);
                 tl.queue_draw();
+                prep();
             });
         }
         {
@@ -501,7 +645,7 @@ impl PreviewPanel {
             });
         }
 
-        // Shared Export Runner
+        // Shared Export Runner (Download | Save As | Copy)
         let run_export = {
             let st = state.clone();
             let rt_h = rt.clone();
@@ -511,9 +655,30 @@ impl PreviewPanel {
             let cp_c = copy_btn.clone();
             let meta_c = meta_lbl.clone();
             let slot_c = ready_slot.clone();
+            let drp = drag_ready_path.clone();
+            let dp = drag_pill.clone();
+            let vo = video_overlay.clone();
             let dl_cb = on_downloads_changed.clone();
 
             Rc::new(move |dest: Option<PathBuf>, auto_copy: bool| {
+                // Fast-path: if Copy requested and auto-prepped slice already exists on disk!
+                if auto_copy && dest.is_none() {
+                    if let Some(existing) = drp.borrow().clone() {
+                        if existing.exists() {
+                            if copy_file_to_clipboard(
+                                &gtk4::prelude::WidgetExt::display(&cp_c),
+                                &existing,
+                            )
+                            .is_ok()
+                            {
+                                flash_copied(&cp_c);
+                                meta_c.set_text("Copied to clipboard");
+                                return;
+                            }
+                        }
+                    }
+                }
+
                 let (clip, cat, in_s, out_s, codec) = {
                     let mut s = st.borrow_mut();
                     if s.busy {
@@ -553,6 +718,9 @@ impl PreviewPanel {
                 let cp_d = cp_c.clone();
                 let meta_d = meta_c.clone();
                 let slot_d = slot_c.clone();
+                let drp_d = drp.clone();
+                let dp_d = dp.clone();
+                let vo_d = vo.clone();
                 let cb_d = dl_cb.clone();
                 glib::MainContext::default().spawn_local(async move {
                     let res = rx.await;
@@ -564,6 +732,10 @@ impl PreviewPanel {
                     match res {
                         Ok(Ok(cached)) => {
                             let mb = cached.size_bytes as f64 / 1_048_576.0;
+                            *drp_d.borrow_mut() = Some(cached.file_path.clone());
+                            dp_d.set_visible(true);
+                            vo_d.set_cursor_from_name(Some("grab"));
+
                             if auto_copy {
                                 if copy_file_to_clipboard(
                                     &gtk4::prelude::WidgetExt::display(&cp_d),
@@ -575,13 +747,7 @@ impl PreviewPanel {
                                 }
                                 meta_d.set_text(&format!("Copied · {:.1} MB", mb));
                             } else {
-                                let folder = cached
-                                    .file_path
-                                    .parent()
-                                    .and_then(|p| p.file_name())
-                                    .map(|s| s.to_string_lossy().to_string())
-                                    .unwrap_or_else(|| "Downloads".into());
-                                meta_d.set_text(&format!("Saved to {} · {:.1} MB", folder, mb));
+                                meta_d.set_text(&format!("Saved · {:.1} MB", mb));
                             }
                             render_ready_file_row(&slot_d, &cached.file_path, cached.size_bytes);
                             cb_d();
@@ -593,7 +759,7 @@ impl PreviewPanel {
             })
         };
 
-        // Download -> ~/Downloads
+        // Download -> ~/Downloads/ClipForge/
         {
             let st = state.clone();
             let run = run_export.clone();
@@ -630,6 +796,7 @@ impl PreviewPanel {
                     .initial_name(&suggested_name)
                     .build();
                 if let Some(dir) = initial_dir {
+                    let _ = std::fs::create_dir_all(&dir);
                     dialog.set_initial_folder(Some(&gio::File::for_path(dir)));
                 }
                 let run_c = run.clone();
@@ -667,33 +834,37 @@ impl PreviewPanel {
             let st = state.clone();
             let tl = timeline.clone();
             let tp = time_pos_lbl.clone();
-            let rl = range_lbl.clone();
+            let il = in_lbl.clone();
             let sl = slice_lbl.clone();
+            let ol = out_lbl.clone();
             let pb = play_btn.clone();
+            let sp = stage_spinner.clone();
             glib::timeout_add_local(std::time::Duration::from_millis(100), move || {
                 let mut s = st.borrow_mut();
                 if s.drag_target == DragTarget::None {
                     if let Some(d) = p.duration() {
-                        if d > 0.5 && (s.duration - d).abs() > 0.4 {
-                            let was_default = s.out_secs >= s.duration - 0.5 || s.out_secs <= 0.5;
-                            s.duration = d;
-                            if was_default {
-                                s.out_secs = d.min(12.0);
-                            } else {
-                                s.out_secs = s.out_secs.min(d);
+                        if d > 0.5 {
+                            if sp.is_visible() {
+                                sp.stop();
+                                sp.set_visible(false);
                             }
-                            if s.ab_loop {
-                                p.set_ab_loop(Some(s.in_secs), Some(s.out_secs));
+                            if (s.duration - d).abs() > 0.4 {
+                                let was_default = s.out_secs >= s.duration - 0.5 || s.out_secs <= 0.5;
+                                s.duration = d;
+                                if was_default {
+                                    s.out_secs = d.min(10.0);
+                                } else {
+                                    s.out_secs = s.out_secs.min(d);
+                                }
+                                if s.ab_loop {
+                                    p.set_ab_loop(Some(s.in_secs), Some(s.out_secs));
+                                }
+                                update_range_labels(&s, &il, &sl, &ol);
                             }
-                            update_range_labels(&s, &rl, &sl);
                         }
                     }
                     s.pos = p.time_pos();
-                    tp.set_text(&format!(
-                        "{} / {}",
-                        format_timestamp_precise(s.pos),
-                        format_timestamp_precise(s.duration)
-                    ));
+                    tp.set_text(&format_timestamp_precise(s.pos));
                     pb.set_child(Some(&sym_icon(
                         if p.is_paused() {
                             "media-playback-start-symbolic"
@@ -712,11 +883,15 @@ impl PreviewPanel {
             root: stack,
             player,
             state,
+            drag_ready_path,
+            drag_pill,
+            stage_spinner,
             title_lbl,
             meta_lbl,
-            time_pos_lbl,
-            range_lbl,
+            in_lbl,
             slice_lbl,
+            out_lbl,
+            time_pos_lbl,
             timeline,
             play_btn,
             dl_btn,
@@ -725,6 +900,7 @@ impl PreviewPanel {
             open_btn,
             ready_slot,
             preview_max_height,
+            schedule_bg_prep,
             rt,
         }
     }
@@ -733,6 +909,12 @@ impl PreviewPanel {
         self.root.set_visible_child_name("player");
         self.title_lbl.set_text(&clip.title);
         self.ready_slot.set_visible(false);
+        *self.drag_ready_path.borrow_mut() = None;
+        self.drag_pill.set_visible(false);
+
+        // Immediately stop old playback & clear old A-B loop so previous clip NEVER stays frozen!
+        self.player.set_ab_loop(None, None);
+        self.player.stop();
 
         let mut meta_parts = vec![clip.source_name.clone()];
         if let Some(res) = clip.resolution_badge() {
@@ -744,22 +926,25 @@ impl PreviewPanel {
         let base_meta = meta_parts.join(" · ");
 
         let initial_dur = clip.duration_secs.unwrap_or(15.0).max(1.0);
-        {
+        let gen = {
             let mut s = self.state.borrow_mut();
+            s.load_gen += 1;
+            s.prep_gen += 1;
             s.clip = Some(clip.clone());
             s.category = category;
             s.duration = initial_dur;
             s.pos = 0.0;
             s.in_secs = 0.0;
             s.out_secs = initial_dur.min(10.0);
-            update_range_labels(&s, &self.range_lbl, &self.slice_lbl);
-        }
-        self.time_pos_lbl
-            .set_text(&format!("00:00.0 / {}", format_timestamp_precise(initial_dur)));
+            update_range_labels(&s, &self.in_lbl, &self.slice_lbl, &self.out_lbl);
+            s.load_gen
+        };
+        self.time_pos_lbl.set_text("00:00.0");
         self.timeline.queue_draw();
 
         if !clip.is_streamable() {
-            self.player.stop();
+            self.stage_spinner.stop();
+            self.stage_spinner.set_visible(false);
             self.dl_btn.set_sensitive(false);
             self.save_as_btn.set_sensitive(false);
             self.copy_btn.set_sensitive(false);
@@ -768,13 +953,14 @@ impl PreviewPanel {
             return;
         }
 
+        self.stage_spinner.set_visible(true);
+        self.stage_spinner.start();
         self.dl_btn.set_sensitive(true);
         self.save_as_btn.set_sensitive(true);
         self.copy_btn.set_sensitive(true);
         self.open_btn.set_sensitive(true);
         self.meta_lbl.set_text(&format!("{base_meta} · Loading…"));
 
-        let clip_id = clip.id.clone();
         let max_h = Some(self.preview_max_height);
         let (tx, rx) = tokio::sync::oneshot::channel();
         self.rt.spawn(async move {
@@ -786,9 +972,11 @@ impl PreviewPanel {
         let player = self.player.clone();
         let meta = self.meta_lbl.clone();
         let pb = self.play_btn.clone();
+        let sp = self.stage_spinner.clone();
+        let prep = self.schedule_bg_prep.clone();
         glib::MainContext::default().spawn_local(async move {
             let Ok(res) = rx.await else { return };
-            if st.borrow().clip.as_ref().map(|c| c.id.as_str()) != Some(clip_id.as_str()) {
+            if st.borrow().load_gen != gen {
                 return;
             }
             match res {
@@ -798,38 +986,51 @@ impl PreviewPanel {
                     if s.ab_loop {
                         player.set_ab_loop(Some(s.in_secs), Some(s.out_secs));
                     }
+                    drop(s);
                     pb.set_child(Some(&sym_icon("media-playback-pause-symbolic", 14)));
                     meta.set_text(&base_meta);
+                    // Silently pre-slice current [IN..OUT] so the preview becomes immediately draggable!
+                    prep();
                 }
-                Err(e) => meta.set_text(&e),
+                Err(e) => {
+                    sp.stop();
+                    sp.set_visible(false);
+                    meta.set_text(&e);
+                }
             }
         });
     }
 
     pub fn play_disk_file(&self, path: &Path, size_bytes: u64) {
         self.root.set_visible_child_name("player");
+        self.stage_spinner.stop();
+        self.stage_spinner.set_visible(false);
         let name = path
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_else(|| "Video".into());
         self.title_lbl.set_text(&name);
         self.meta_lbl.set_text(&format!(
-            "Downloads · {:.1} MB",
+            "Downloads/ClipForge · {:.1} MB",
             size_bytes as f64 / 1_048_576.0
         ));
         {
             let mut s = self.state.borrow_mut();
+            s.load_gen += 1;
+            s.prep_gen += 1;
             s.clip = None;
             s.pos = 0.0;
             s.in_secs = 0.0;
             s.out_secs = 10.0;
         }
+        *self.drag_ready_path.borrow_mut() = Some(path.to_path_buf());
+        self.drag_pill.set_visible(true);
         self.dl_btn.set_sensitive(false);
         self.save_as_btn.set_sensitive(false);
         self.copy_btn.set_sensitive(false);
         self.open_btn.set_sensitive(false);
-        self.player.load_stream(&path.to_string_lossy(), None);
         self.player.set_ab_loop(None, None);
+        self.player.load_stream(&path.to_string_lossy(), None);
         render_ready_file_row(&self.ready_slot, path, size_bytes);
     }
 
@@ -929,17 +1130,19 @@ fn render_ready_file_row(slot: &gtk4::Box, path: &Path, size_bytes: u64) {
     slot.set_visible(true);
 }
 
-fn update_range_labels(s: &TrimState, range_lbl: &gtk4::Label, slice_lbl: &gtk4::Label) {
-    range_lbl.set_text(&format!(
-        "{} — {}",
-        format_timestamp_precise(s.in_secs),
-        format_timestamp_precise(s.out_secs)
-    ));
+fn update_range_labels(
+    s: &TrimState,
+    in_lbl: &gtk4::Label,
+    slice_lbl: &gtk4::Label,
+    out_lbl: &gtk4::Label,
+) {
+    in_lbl.set_text(&format_timestamp_precise(s.in_secs));
+    out_lbl.set_text(&format_timestamp_precise(s.out_secs));
     let len = (s.out_secs - s.in_secs).max(0.0);
     slice_lbl.set_text(&format!("{len:.1}s"));
 }
 
-const PAD_X: f64 = 8.0;
+const PAD_X: f64 = 10.0;
 
 fn time_to_x(t: f64, dur: f64, width: f64) -> f64 {
     let usable = (width - PAD_X * 2.0).max(1.0);
@@ -951,13 +1154,24 @@ fn x_to_time(x: f64, dur: f64, width: f64) -> f64 {
     (((x - PAD_X) / usable).clamp(0.0, 1.0)) * dur.max(0.1)
 }
 
-fn draw_quicktime_rail(cr: &cairo::Context, w: f64, h: f64, s: &TrimState) {
-    let track_h = 5.0;
-    let track_y = (h - track_h) / 2.0;
+/// Authentic macOS QuickTime Player golden-amber precision trim bracket bar
+fn draw_quicktime_trim_bar(cr: &cairo::Context, w: f64, h: f64, s: &TrimState) {
+    let rail_h = 24.0;
+    let rail_y = (h - rail_h) / 2.0;
     let usable = (w - PAD_X * 2.0).max(1.0);
 
-    rounded_rect(cr, PAD_X, track_y, usable, track_h, 2.5);
-    cr.set_source_rgba(1.0, 1.0, 1.0, 0.12);
+    // Base filmstrip capsule track
+    rounded_rect(cr, PAD_X, rail_y, usable, rail_h, 6.0);
+    cr.set_source_rgba(1.0, 1.0, 1.0, 0.06);
+    let _ = cr.fill();
+
+    // Subtle filmstrip tick marks across rail
+    cr.set_source_rgba(1.0, 1.0, 1.0, 0.09);
+    let mut tx = PAD_X + 12.0;
+    while tx < PAD_X + usable - 10.0 {
+        cr.rectangle(tx, rail_y + 7.0, 1.0, rail_h - 14.0);
+        tx += 14.0;
+    }
     let _ = cr.fill();
 
     let dur = s.duration.max(0.1);
@@ -965,29 +1179,35 @@ fn draw_quicktime_rail(cr: &cairo::Context, w: f64, h: f64, s: &TrimState) {
     let out_x = time_to_x(s.out_secs, dur, w);
     let pos_x = time_to_x(s.pos, dur, w);
 
-    let sel_w = (out_x - in_x).max(3.0);
-    rounded_rect(cr, in_x, track_y - 4.0, sel_w, track_h + 8.0, 4.0);
-    cr.set_source_rgba(0.04, 0.52, 1.0, 0.28);
+    // Subtle interior glow inside [IN..OUT]
+    let sel_w = (out_x - in_x).max(14.0);
+    rounded_rect(cr, in_x, rail_y, sel_w, rail_h, 6.0);
+    cr.set_source_rgba(1.0, 0.84, 0.04, 0.14);
     let _ = cr.fill();
 
-    cr.set_source_rgba(0.26, 0.65, 1.0, 0.92);
-    cr.set_line_width(1.5);
-    cr.move_to(in_x, track_y - 4.0);
-    cr.line_to(out_x, track_y - 4.0);
-    cr.move_to(in_x, track_y + track_h + 4.0);
-    cr.line_to(out_x, track_y + track_h + 4.0);
+    // QuickTime top & bottom golden-amber rails
+    cr.set_source_rgba(1.0, 0.84, 0.04, 0.94);
+    cr.set_line_width(2.5);
+    cr.move_to(in_x + 4.0, rail_y + 1.25);
+    cr.line_to(out_x - 4.0, rail_y + 1.25);
+    cr.move_to(in_x + 4.0, rail_y + rail_h - 1.25);
+    cr.line_to(out_x - 4.0, rail_y + rail_h - 1.25);
     let _ = cr.stroke();
 
-    rounded_rect(cr, in_x - 3.5, track_y - 6.0, 7.0, track_h + 12.0, 3.5);
-    cr.set_source_rgba(0.04, 0.52, 1.0, 1.0);
-    let _ = cr.fill();
+    // Left & right QuickTime golden-amber handle caps with dark vertical grip bar
+    for hx in [in_x - 5.0, out_x - 5.0] {
+        rounded_rect(cr, hx, rail_y - 1.0, 10.0, rail_h + 2.0, 4.0);
+        cr.set_source_rgba(1.0, 0.84, 0.04, 1.0);
+        let _ = cr.fill();
 
-    rounded_rect(cr, out_x - 3.5, track_y - 6.0, 7.0, track_h + 12.0, 3.5);
-    cr.set_source_rgba(0.04, 0.52, 1.0, 1.0);
-    let _ = cr.fill();
+        rounded_rect(cr, hx + 4.0, rail_y + 6.0, 2.0, rail_h - 12.0, 1.0);
+        cr.set_source_rgba(0.10, 0.10, 0.12, 0.72);
+        let _ = cr.fill();
+    }
 
-    rounded_rect(cr, pos_x - 1.0, 4.0, 2.0, h - 8.0, 1.0);
-    cr.set_source_rgba(1.0, 1.0, 1.0, 0.95);
+    // Crisp white playhead needle
+    rounded_rect(cr, pos_x - 1.25, rail_y - 5.0, 2.5, rail_h + 10.0, 1.25);
+    cr.set_source_rgba(1.0, 1.0, 1.0, 0.96);
     let _ = cr.fill();
 }
 
