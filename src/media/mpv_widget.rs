@@ -101,29 +101,39 @@ extern "C" {
     fn mpv_render_context_free(ctx: *mut MpvRenderContext);
 }
 
-#[link(name = "epoxy")]
-extern "C" {
-    fn epoxy_glGetIntegerv(pname: u32, params: *mut c_int);
-}
-
 unsafe extern "C" fn gl_get_proc_address(_ctx: *mut c_void, name: *const c_char) -> *mut c_void {
     if name.is_null() {
         return ptr::null_mut();
     }
-    // Look up via dlsym first (works on Wayland EGL & X11 GLX via libepoxy/libEGL)
+    // 1. Try eglGetProcAddress first (authoritative on Wayland EGL)
+    let egl_name = b"eglGetProcAddress\0";
+    let egl_fn_ptr = libc::dlsym(libc::RTLD_DEFAULT, egl_name.as_ptr() as *const c_char);
+    if !egl_fn_ptr.is_null() {
+        let egl_get_proc: unsafe extern "C" fn(*const c_char) -> *mut c_void =
+            std::mem::transmute(egl_fn_ptr);
+        let p = egl_get_proc(name);
+        if !p.is_null() {
+            return p;
+        }
+    }
+    // 2. Fallback to dlsym in process symbol table (libGL / libGLESv2 / libepoxy)
     let sym = libc::dlsym(libc::RTLD_DEFAULT, name);
     if !sym.is_null() {
         return sym;
     }
-    // Fallback to eglGetProcAddress dynamically resolved from libEGL
-    let egl_sym_name = CString::new("eglGetProcAddress").unwrap();
-    let egl_fn_ptr = libc::dlsym(libc::RTLD_DEFAULT, egl_sym_name.as_ptr());
-    if !egl_fn_ptr.is_null() {
-        let egl_get_proc: unsafe extern "C" fn(*const c_char) -> *mut c_void =
-            std::mem::transmute(egl_fn_ptr);
-        return egl_get_proc(name);
-    }
     ptr::null_mut()
+}
+
+unsafe fn query_current_fbo() -> c_int {
+    let fname = b"glGetIntegerv\0";
+    let ptr = gl_get_proc_address(ptr::null_mut(), fname.as_ptr() as *const c_char);
+    if ptr.is_null() {
+        return 0;
+    }
+    let gl_get_integerv: unsafe extern "C" fn(u32, *mut c_int) = std::mem::transmute(ptr);
+    let mut fbo: c_int = 0;
+    gl_get_integerv(GL_FRAMEBUFFER_BINDING, &mut fbo);
+    fbo
 }
 
 struct CallbackBox {
@@ -158,7 +168,7 @@ impl MpvInner {
         if !handle.is_null() {
             let opts = [
                 ("vo", "libmpv"),
-                ("hwdec", "auto-safe"),
+                ("hwdec", "auto-copy"),
                 ("keep-open", "yes"),
                 ("idle", "yes"),
                 ("osc", "no"),
@@ -250,10 +260,7 @@ impl MpvInner {
         if self.render_ctx.is_null() || width <= 0 || height <= 0 {
             return;
         }
-        let mut fbo_id: c_int = 0;
-        unsafe {
-            epoxy_glGetIntegerv(GL_FRAMEBUFFER_BINDING, &mut fbo_id);
-        }
+        let fbo_id = unsafe { query_current_fbo() };
         let mut fbo = MpvOpenGlFbo {
             fbo: fbo_id,
             w: width,

@@ -31,19 +31,20 @@ sudo pacman -S gtk4 mpv libepoxy sqlite ffmpeg yt-dlp rust
 
 ---
 
-### Build & Run
+### Install (Linux x86_64)
+
+One-line install (downloads the prebuilt binary + desktop launcher + icon):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/xengoski/clipforge/main/install.sh | bash
+```
+
+Or build from source:
 
 ```bash
 git clone git@github.com:xengoski/clipforge.git
 cd clipforge
-cargo build --release
-./target/release/clipforge
-```
-
-Optional desktop launcher install:
-
-```bash
-cp clipforge.desktop ~/.local/share/applications/
+./install.sh --from-source
 ```
 
 ---

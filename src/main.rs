@@ -37,9 +37,6 @@ fn main() {
     let app = gtk4::Application::builder().application_id(APP_ID).build();
 
     app.connect_startup(|_| {
-        if let Some(settings) = gtk4::Settings::default() {
-            settings.set_gtk_application_prefer_dark_theme(true);
-        }
         let provider = gtk4::CssProvider::new();
         provider.load_from_string(STYLE_CSS);
         if let Some(display) = gdk::Display::default() {
