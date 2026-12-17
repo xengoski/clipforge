@@ -51,6 +51,7 @@ const MPV_RENDER_PARAM_OPENGL_FBO: c_int = 3;
 const MPV_RENDER_PARAM_FLIP_Y: c_int = 4;
 
 const GL_FRAMEBUFFER_BINDING: u32 = 0x8CA6;
+const GL_VIEWPORT: u32 = 0x0BA2;
 
 #[link(name = "mpv")]
 extern "C" {
@@ -124,16 +125,18 @@ unsafe extern "C" fn gl_get_proc_address(_ctx: *mut c_void, name: *const c_char)
     ptr::null_mut()
 }
 
-unsafe fn query_current_fbo() -> c_int {
+unsafe fn query_current_fbo_and_viewport() -> (c_int, c_int, c_int) {
     let fname = b"glGetIntegerv\0";
     let ptr = gl_get_proc_address(ptr::null_mut(), fname.as_ptr() as *const c_char);
     if ptr.is_null() {
-        return 0;
+        return (0, 0, 0);
     }
     let gl_get_integerv: unsafe extern "C" fn(u32, *mut c_int) = std::mem::transmute(ptr);
     let mut fbo: c_int = 0;
     gl_get_integerv(GL_FRAMEBUFFER_BINDING, &mut fbo);
-    fbo
+    let mut vp: [c_int; 4] = [0; 4];
+    gl_get_integerv(GL_VIEWPORT, vp.as_mut_ptr());
+    (fbo, vp[2], vp[3])
 }
 
 struct CallbackBox {
@@ -256,15 +259,20 @@ impl MpvInner {
         }
     }
 
-    fn render_gl(&mut self, width: i32, height: i32) {
-        if self.render_ctx.is_null() || width <= 0 || height <= 0 {
+    fn render_gl(&mut self, fallback_w: i32, fallback_h: i32) {
+        if self.render_ctx.is_null() {
             return;
         }
-        let fbo_id = unsafe { query_current_fbo() };
+        let (fbo_id, vp_w, vp_h) = unsafe { query_current_fbo_and_viewport() };
+        let w = if vp_w > 0 { vp_w } else { fallback_w };
+        let h = if vp_h > 0 { vp_h } else { fallback_h };
+        if w <= 0 || h <= 0 {
+            return;
+        }
         let mut fbo = MpvOpenGlFbo {
             fbo: fbo_id,
-            w: width,
-            h: height,
+            w,
+            h,
             internal_format: 0,
         };
         let mut flip_y: c_int = 1;

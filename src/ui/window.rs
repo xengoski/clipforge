@@ -52,6 +52,7 @@ pub fn build_main_window(
         .default_width(1380)
         .default_height(840)
         .build();
+    window.add_css_class("clipforge-root");
 
     // Hide GNOME's built-in titlebar so our full-height macOS Finder sidebar starts at y=0
     let hidden_tb = gtk4::Box::new(gtk4::Orientation::Horizontal, 0);
@@ -93,7 +94,7 @@ pub fn build_main_window(
 
     // Top-left macOS traffic lights inside a WindowHandle so top of sidebar drags the window!
     let traffic_handle = gtk4::WindowHandle::new();
-    let traffic_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+    let traffic_bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     traffic_bar.add_css_class("traffic-bar");
     traffic_bar.set_valign(gtk4::Align::Center);
 
@@ -202,6 +203,8 @@ pub fn build_main_window(
 
     let view_title = gtk4::Label::new(Some("All"));
     view_title.add_css_class("view-title");
+    view_title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+    view_title.set_max_width_chars(18);
 
     finder_tb.append(&sidebar_toggle);
     finder_tb.append(&view_title);
@@ -236,8 +239,11 @@ pub fn build_main_window(
     filter_mb.set_child(Some(&filter_btn_box));
 
     let filter_pop = gtk4::Popover::new();
-    let pop_body = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
-    pop_body.set_size_request(220, -1);
+    filter_pop.add_css_class("macos-pop");
+    filter_pop.set_has_arrow(false);
+    filter_pop.set_offset(0, 6);
+    let pop_body = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+    pop_body.set_size_request(268, -1);
 
     let lbl_q = gtk4::Label::new(Some("Quality"));
     lbl_q.add_css_class("menu-caption");
@@ -274,9 +280,11 @@ pub fn build_main_window(
 
     let dur_pill = gtk4::Box::new(gtk4::Orientation::Horizontal, 2);
     dur_pill.add_css_class("glass-pill");
+    dur_pill.set_homogeneous(true);
+    dur_pill.set_hexpand(true);
     let dur_any = make_seg_pill("Any", true);
     let dur_short = make_seg_pill("<30s", false);
-    let dur_med = make_seg_pill("3m", false);
+    let dur_med = make_seg_pill("30s–3m", false);
     let dur_pack = make_seg_pill("3m+", false);
     dur_short.set_group(Some(&dur_any));
     dur_med.set_group(Some(&dur_any));
@@ -306,15 +314,19 @@ pub fn build_main_window(
     sort_mb.set_child(Some(&sort_btn_box));
 
     let sort_pop = gtk4::Popover::new();
+    sort_pop.add_css_class("macos-pop");
+    sort_pop.set_has_arrow(false);
+    sort_pop.set_offset(0, 6);
     let sort_list = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+    sort_list.set_size_request(148, -1);
     sort_pop.set_child(Some(&sort_list));
     sort_mb.set_popover(Some(&sort_pop));
     finder_tb.append(&sort_mb);
 
-    // Compact Finder-Style Search Capsule on the right (matching Screenshot 1!)
+    // Compact Finder-Style Search Capsule on the right
     let search_capsule = gtk4::Box::new(gtk4::Orientation::Horizontal, 6);
     search_capsule.add_css_class("search-capsule");
-    search_capsule.set_size_request(230, 28);
+    search_capsule.set_size_request(200, 28);
     let search_ic = sym_icon("system-search-symbolic", 13);
     search_ic.set_opacity(0.55);
     let search_entry = gtk4::Entry::new();
@@ -366,6 +378,8 @@ pub fn build_main_window(
     inner_paned.set_position(760);
 
     let center_stack = gtk4::Stack::new();
+    center_stack.set_transition_type(gtk4::StackTransitionType::Crossfade);
+    center_stack.set_transition_duration(170);
     center_stack.set_vexpand(true);
     center_stack.set_hexpand(true);
 
@@ -402,6 +416,8 @@ pub fn build_main_window(
     empty_browse.append(&eb_lbl);
 
     let browse_stack = gtk4::Stack::new();
+    browse_stack.set_transition_type(gtk4::StackTransitionType::Crossfade);
+    browse_stack.set_transition_duration(160);
     browse_scroll.set_child(Some(&flow));
     browse_stack.add_named(&empty_browse, Some("empty"));
     browse_stack.add_named(&browse_scroll, Some("grid"));
@@ -520,7 +536,7 @@ pub fn build_main_window(
                     r.label.set_visible(true);
                     r.inner.set_halign(gtk4::Align::Fill);
                 }
-                op.set_position((*last_width.borrow()).max(180));
+                animate_paned(&op, op.position(), (*last_width.borrow()).max(188), 190);
             } else {
                 let cur = op.position();
                 if cur > 110 {
@@ -537,21 +553,23 @@ pub fn build_main_window(
                     r.label.set_visible(false);
                     r.inner.set_halign(gtk4::Align::Center);
                 }
-                op.set_position(56);
+                animate_paned(&op, cur, 58, 190);
             }
         });
     }
 
-    // Collapsible Inspector Toggle
+    // Collapsible Inspector Toggle (smooth 190ms cubic-out animation)
     {
         let insp = preview.root.clone();
         let ip = inner_paned.clone();
-        let last_w = Rc::new(RefCell::new(390i32));
+        let last_w = Rc::new(RefCell::new(400i32));
         inspector_toggle.connect_toggled(move |btn| {
             if btn.is_active() {
-                insp.set_visible(true);
                 let total = ip.width().max(800);
-                ip.set_position((total - *last_w.borrow()).max(360));
+                insp.set_visible(true);
+                ip.set_position(total);
+                let target = (total - *last_w.borrow()).max(360);
+                animate_paned(&ip, total, target, 190);
             } else {
                 let total = ip.width();
                 let w = total - ip.position();
@@ -1069,7 +1087,31 @@ fn make_traffic(class: &str) -> gtk4::Button {
     let b = gtk4::Button::new();
     b.add_css_class("traffic");
     b.add_css_class(class);
+    b.set_valign(gtk4::Align::Center);
+    b.set_halign(gtk4::Align::Center);
+    b.set_size_request(12, 12);
     b
+}
+
+/// 60/120fps Apple cubic-out eased Paned slide animation
+fn animate_paned(paned: &gtk4::Paned, from: i32, to: i32, duration_ms: u64) {
+    if from == to {
+        return;
+    }
+    let started = std::time::Instant::now();
+    let dur = duration_ms.max(1) as f64;
+    paned.add_tick_callback(move |p, _clock| {
+        let t = (started.elapsed().as_secs_f64() * 1000.0 / dur).clamp(0.0, 1.0);
+        // Apple ease-out cubic deceleration
+        let eased = 1.0 - (1.0 - t).powi(3);
+        let cur = from as f64 + (to - from) as f64 * eased;
+        p.set_position(cur.round() as i32);
+        if t >= 1.0 {
+            glib::ControlFlow::Break
+        } else {
+            glib::ControlFlow::Continue
+        }
+    });
 }
 
 fn make_sidebar_nav(icon: &str, text: &str) -> (gtk4::Button, SidebarRowWidgets) {

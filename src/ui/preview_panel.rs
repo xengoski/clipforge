@@ -246,7 +246,11 @@ impl PreviewPanel {
         codec_mb.set_child(Some(&codec_btn_box));
 
         let codec_pop = gtk4::Popover::new();
+        codec_pop.add_css_class("macos-pop");
+        codec_pop.set_has_arrow(false);
+        codec_pop.set_offset(0, 6);
         let codec_list = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+        codec_list.set_size_request(164, -1);
         for &c in ExportCodec::ALL {
             let row_btn = gtk4::Button::with_label(c.label());
             row_btn.add_css_class("menu-row");
