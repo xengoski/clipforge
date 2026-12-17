@@ -21,21 +21,11 @@ impl Category {
 
     pub fn label(&self) -> &'static str {
         match self {
-            Category::Universal => "Universal",
-            Category::Anime => "Anime & Shows",
-            Category::Sports => "Sports & Athletes",
-            Category::ActorsMovies => "Actors & Cinema",
-            Category::CarsBikes => "Cars & Bikes",
-        }
-    }
-
-    pub fn icon(&self) -> &'static str {
-        match self {
-            Category::Universal => "✦",
-            Category::Anime => "◈",
-            Category::Sports => "⚡",
-            Category::ActorsMovies => "▶",
-            Category::CarsBikes => "◎",
+            Category::Universal => "All",
+            Category::Anime => "Anime",
+            Category::Sports => "Sports",
+            Category::ActorsMovies => "Cinema",
+            Category::CarsBikes => "Automotive",
         }
     }
 
@@ -51,11 +41,11 @@ impl Category {
 
     pub fn placeholder(&self) -> &'static str {
         match self {
-            Category::Universal => "Search anything — Gojo, Verstappen, GT3RS, Cillian Murphy, F-22...",
-            Category::Anime => "Search anime, character, fight scene (e.g. Gojo, Sukuna, Berserk)...",
-            Category::Sports => "Search athlete, club, F1, NBA, UFC (e.g. CR7, Yamal, Senna, Kobe)...",
-            Category::ActorsMovies => "Search actor, film, series (e.g. Cillian Murphy, Peaky Blinders, Batman)...",
-            Category::CarsBikes => "Search car, bike, rolling shot (e.g. Porsche GT3RS, Kawasaki H2R, R34)...",
+            Category::Universal => "Search",
+            Category::Anime => "Search anime & characters",
+            Category::Sports => "Search athletes & sports",
+            Category::ActorsMovies => "Search actors & films",
+            Category::CarsBikes => "Search cars & motorcycles",
         }
     }
 }
@@ -75,21 +65,10 @@ impl ClipKind {
         match self {
             ClipKind::Twixtor => "Twixtor",
             ClipKind::Scenepack => "Scenepack",
-            ClipKind::RawLogoless => "Raw / Logoless",
+            ClipKind::RawLogoless => "Raw",
             ClipKind::Sakuga => "Sakuga",
             ClipKind::Scene => "Scene",
-            ClipKind::Stock => "Raw Stock",
-        }
-    }
-
-    pub fn badge_class(&self) -> &'static str {
-        match self {
-            ClipKind::Twixtor => "badge-purple",
-            ClipKind::Scenepack => "badge-blue",
-            ClipKind::RawLogoless => "badge-green",
-            ClipKind::Sakuga => "badge-pink",
-            ClipKind::Scene => "badge-amber",
-            ClipKind::Stock => "badge-teal",
+            ClipKind::Stock => "Stock",
         }
     }
 }
@@ -116,12 +95,12 @@ impl SortOrder {
 
     pub fn label(&self) -> &'static str {
         match self {
-            SortOrder::Relevance => "Best Match",
-            SortOrder::QualityDesc => "Highest Quality",
-            SortOrder::DirectStreamFirst => "Direct Stream First",
-            SortOrder::DurationAsc => "Shortest First",
-            SortOrder::DurationDesc => "Longest First",
-            SortOrder::PopularityDesc => "Most Popular",
+            SortOrder::Relevance => "Relevance",
+            SortOrder::QualityDesc => "Quality",
+            SortOrder::DirectStreamFirst => "Streamable",
+            SortOrder::DurationAsc => "Shortest",
+            SortOrder::DurationDesc => "Longest",
+            SortOrder::PopularityDesc => "Popular",
         }
     }
 }
@@ -142,9 +121,9 @@ impl ExportCodec {
 
     pub fn label(&self) -> &'static str {
         match self {
-            ExportCodec::Mp4H264 => "MP4 (Frame-Accurate)",
-            ExportCodec::LosslessCopy => "Instant Copy (-c copy)",
-            ExportCodec::DaVinciDnxhr => "DaVinci Linux (DNxHR .mov)",
+            ExportCodec::Mp4H264 => "MP4 (H.264)",
+            ExportCodec::LosslessCopy => "Stream Copy",
+            ExportCodec::DaVinciDnxhr => "DaVinci (DNxHR)",
         }
     }
 
@@ -164,6 +143,7 @@ pub enum DurationFilter {
     PackOver3m,
 }
 
+#[allow(dead_code)]
 impl DurationFilter {
     pub const ALL: &'static [DurationFilter] = &[
         DurationFilter::Any,

@@ -54,10 +54,11 @@ cd clipforge
 | Action | Control |
 | --- | --- |
 | Focus search | `Ctrl + K` |
-| Set trim range | Drag blue timeline handles or click `[ IN` / `OUT ]` |
-| Frame step | `◀ 1f` / `1f ▶` |
-| Drag to editor | Drag any chip from the bottom dock |
-| Paste in editor | `Ctrl + V` (with Insta-Copy enabled) |
+| Toggle sidebar | `Ctrl + \` |
+| Toggle inspector | `Ctrl + I` |
+| Trim selection | Drag timeline handles or click `In` / `Out` |
+| Drag into editor | Drag file row from Inspector or `Downloads` |
+| Copy file | Click `Copy`, then `Ctrl + V` in editor |
 
 Config lives at `~/.config/clipforge/config.toml` (cache budget, preview resolution cap, enabled providers, optional Pexels API key, and boosted creator channels).
 

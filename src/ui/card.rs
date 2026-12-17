@@ -8,108 +8,81 @@ use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 use std::rc::Rc;
 
-pub fn build_clip_card<F>(
+/// Borderless Apple TV / Final Cut Pro style media tile.
+/// Clean 16:9 thumbnail, single subtle duration stamp, crisp title, quiet single-line metadata.
+pub fn build_clip_tile<F>(
     clip: ClipResult,
+    selected: bool,
     http: Client,
     rt: tokio::runtime::Handle,
     on_select: Rc<F>,
 ) -> gtk4::Box
 where
-    F: Fn(ClipResult) + 'static,
+    F: Fn(ClipResult, gtk4::Box) + 'static,
 {
-    let card = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
-    card.add_css_class("clip-card");
-    card.set_size_request(238, 212);
-    card.set_hexpand(true);
+    let tile = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+    tile.add_css_class("clip-tile");
+    if selected {
+        tile.add_css_class("selected");
+    }
+    tile.set_hexpand(true);
 
-    // Thumbnail area with overlays (Duration + Resolution + Streamable indicator)
+    // 16:9 aspect-locked thumbnail frame
+    let aspect = gtk4::AspectFrame::new(0.5, 0.5, 16.0 / 9.0, false);
+    aspect.set_hexpand(true);
+
     let overlay = gtk4::Overlay::new();
-    overlay.add_css_class("thumb-frame");
+    overlay.add_css_class("thumb-wrap");
     overlay.set_overflow(gtk4::Overflow::Hidden);
-    overlay.set_size_request(222, 128);
 
     let picture = gtk4::Picture::new();
     picture.set_content_fit(gtk4::ContentFit::Cover);
     picture.set_can_shrink(true);
-    picture.set_size_request(222, 128);
+    picture.set_size_request(180, 101);
     overlay.set_child(Some(&picture));
 
-    // Top-left: Source + Streamable badge
-    let top_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
-    top_row.set_halign(gtk4::Align::Start);
-    top_row.set_valign(gtk4::Align::Start);
-    top_row.set_margin_start(6);
-    top_row.set_margin_top(6);
-
-    let kind_lbl = gtk4::Label::new(Some(clip.kind.label()));
-    kind_lbl.add_css_class("pill-badge");
-    kind_lbl.add_css_class(clip.kind.badge_class());
-    top_row.append(&kind_lbl);
-
-    if let Some(res) = clip.resolution_badge() {
-        let res_lbl = gtk4::Label::new(Some(&res));
-        res_lbl.add_css_class("pill-badge");
-        res_lbl.add_css_class("badge-res");
-        top_row.append(&res_lbl);
+    // Single quiet duration stamp in bottom-right
+    if clip.duration_secs.is_some() {
+        let dur_lbl = gtk4::Label::new(Some(&clip.duration_label()));
+        dur_lbl.add_css_class("dur-stamp");
+        dur_lbl.set_halign(gtk4::Align::End);
+        dur_lbl.set_valign(gtk4::Align::End);
+        dur_lbl.set_margin_end(6);
+        dur_lbl.set_margin_bottom(6);
+        overlay.add_overlay(&dur_lbl);
     }
-    overlay.add_overlay(&top_row);
 
-    // Bottom-right: Duration / Pack label
-    let dur_lbl = gtk4::Label::new(Some(&clip.duration_label()));
-    dur_lbl.add_css_class("pill-badge");
-    dur_lbl.add_css_class("badge-dark");
-    dur_lbl.set_halign(gtk4::Align::End);
-    dur_lbl.set_valign(gtk4::Align::End);
-    dur_lbl.set_margin_end(6);
-    dur_lbl.set_margin_bottom(6);
-    overlay.add_overlay(&dur_lbl);
-
-    // Bottom-left: Instant stream vs External pack indicator
-    let mode_text = if clip.direct_video_url.is_some() {
-        "⚡ Direct MP4"
-    } else if clip.ytdlp_streamable {
-        "▶ Stream"
-    } else {
-        "↗ Pack Page"
-    };
-    let mode_lbl = gtk4::Label::new(Some(mode_text));
-    mode_lbl.add_css_class("pill-badge");
-    mode_lbl.add_css_class("badge-dark");
-    mode_lbl.set_halign(gtk4::Align::Start);
-    mode_lbl.set_valign(gtk4::Align::End);
-    mode_lbl.set_margin_start(6);
-    mode_lbl.set_margin_bottom(6);
-    overlay.add_overlay(&mode_lbl);
-
-    card.append(&overlay);
+    aspect.set_child(Some(&overlay));
+    tile.append(&aspect);
 
     // Title
     let title = gtk4::Label::new(Some(&clip.title));
-    title.add_css_class("card-title");
+    title.add_css_class("tile-title");
     title.set_xalign(0.0);
     title.set_lines(2);
     title.set_wrap(true);
     title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-    card.append(&title);
+    tile.append(&title);
 
-    // Meta line (Source · Author · FPS/Size)
-    let mut meta_parts = vec![clip.source_name.clone()];
-    if !clip.channel_or_author.is_empty() && clip.channel_or_author != clip.source_name {
-        meta_parts.push(clip.channel_or_author.clone());
+    // Quiet single metadata line: Source · Resolution · Kind
+    let mut parts = vec![clip.source_name.clone()];
+    if let Some(res) = clip.resolution_badge() {
+        parts.push(res);
     }
     if let Some(fps) = clip.fps {
-        meta_parts.push(format!("{fps}fps"));
+        if fps >= 60 {
+            parts.push(format!("{fps}fps"));
+        }
     }
-    if let Some(sz) = &clip.size_label {
-        meta_parts.push(sz.clone());
-    }
-    let meta = gtk4::Label::new(Some(&meta_parts.join(" · ")));
-    meta.add_css_class("card-meta");
+    parts.push(clip.kind.label().to_string());
+
+    let meta = gtk4::Label::new(Some(&parts.join(" · ")));
+    meta.add_css_class("tile-sub");
     meta.set_xalign(0.0);
     meta.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-    card.append(&meta);
+    tile.append(&meta);
 
-    // Async cached thumbnail loader (zero UI blocking)
+    // Async cached thumbnail loader
     if let Some(thumb_url) = clip.thumbnail_url.clone() {
         let weak_pic = picture.downgrade();
         let (tx, rx) = tokio::sync::oneshot::channel::<PathBuf>();
@@ -129,22 +102,25 @@ where
         });
     }
 
-    // Click gesture to open in embedded libmpv preview & trimmer
     let click = gtk4::GestureClick::new();
-    let clip_clone = clip.clone();
+    let clip_c = clip.clone();
+    let tile_c = tile.clone();
     click.connect_released(move |_, _, _, _| {
-        on_select(clip_clone.clone());
+        on_select(clip_c.clone(), tile_c.clone());
     });
-    card.add_controller(click);
+    tile.add_controller(click);
 
-    card
+    tile
 }
 
 async fn fetch_cached_thumb(client: &Client, url: &str) -> Option<PathBuf> {
     let mut hasher = Sha256::new();
     hasher.update(url.as_bytes());
     let h = hasher.finalize();
-    let name = format!("{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}.img", h[0], h[1], h[2], h[3], h[4], h[5]);
+    let name = format!(
+        "{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}.img",
+        h[0], h[1], h[2], h[3], h[4], h[5]
+    );
     let path = AppConfig::thumbs_cache_dir().join(name);
     if path.exists() {
         return Some(path);

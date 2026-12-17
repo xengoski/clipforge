@@ -1,286 +1,428 @@
-/* ClipForge — macOS Sequoia / Sonoma Inspired Ultra-Light Dark UI */
+/* ClipForge — Hyperminimal macOS Dark Design System */
+
+* {
+    outline-color: rgba(10, 132, 255, 0.55);
+}
 
 window {
-    background-color: #141417;
-    color: #f5f5f7;
-    font-family: "SF Pro Display", "Inter", "Cantarell", sans-serif;
+    background-color: #141416;
+    color: rgba(255, 255, 255, 0.92);
+    font-family: "SF Pro Text", "Adwaita Sans", "Inter", sans-serif;
     font-size: 13px;
 }
 
-headerbar.macos-titlebar {
-    background-color: #19191d;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-    min-height: 48px;
-    padding: 4px 12px;
-    box-shadow: none;
+/* Pure Custom macOS Titlebar (Zero GTK HeaderBar Chrome) */
+.macos-titlebar {
+    background-color: #18181b;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.065);
+    min-height: 44px;
+    padding: 0 12px;
 }
 
-.traffic-dot {
-    min-width: 12px;
-    min-height: 12px;
-    border-radius: 999px;
-    padding: 0;
-    margin: 0 3px;
+/* Native macOS Overlay Scrollbars */
+scrollbar {
+    background: transparent;
     border: none;
-    box-shadow: none;
 }
-.traffic-close { background-color: #ff5f57; }
-.traffic-min   { background-color: #febc2e; }
-.traffic-max   { background-color: #28c840; }
-
-/* Spotlight-style Search Pill */
-.spotlight-search {
-    background-color: rgba(255, 255, 255, 0.07);
-    border: 1px solid rgba(255, 255, 255, 0.11);
-    border-radius: 10px;
-    padding: 4px 12px;
-    color: #f5f5f7;
-    min-height: 34px;
-    caret-color: #0a84ff;
-    transition: all 140ms ease;
+scrollbar slider {
+    min-width: 5px;
+    min-height: 5px;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.16);
+    margin: 2px;
 }
-.spotlight-search:focus-within {
-    background-color: rgba(255, 255, 255, 0.10);
-    border-color: #0a84ff;
-    box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.24);
+scrollbar slider:hover {
+    background-color: rgba(255, 255, 255, 0.30);
 }
 
-/* Left Frosted Sidebar */
-.macos-sidebar {
-    background-color: #1a1a1f;
-    border-right: 1px solid rgba(255, 255, 255, 0.07);
-    padding: 14px 10px;
-}
-
-.brand-title {
-    font-size: 15px;
-    font-weight: 700;
-    color: #ffffff;
-    letter-spacing: -0.2px;
-}
-
-.brand-sub {
-    font-size: 10px;
-    font-weight: 600;
-    color: #0a84ff;
-    letter-spacing: 0.7px;
-}
-
-.sidebar-section-label {
-    font-size: 10.5px;
-    font-weight: 700;
-    color: rgba(235, 235, 245, 0.42);
-    letter-spacing: 0.6px;
-    margin-top: 12px;
-    margin-bottom: 4px;
-    padding-left: 8px;
-}
-
-button.sidebar-item {
+/* Clean macOS Popover Menu Rows */
+button.pop-row {
     background: transparent;
     border: none;
     box-shadow: none;
-    border-radius: 8px;
-    padding: 7px 10px;
-    color: rgba(245, 245, 247, 0.82);
-    font-weight: 500;
-    transition: background-color 110ms ease;
+    border-radius: 6px;
+    padding: 5px 10px;
+    min-height: 26px;
+    color: rgba(255, 255, 255, 0.86);
+    font-size: 12.5px;
 }
-button.sidebar-item:hover {
-    background-color: rgba(255, 255, 255, 0.06);
+button.pop-row:hover {
+    background-color: rgba(10, 132, 255, 0.88);
+    color: #ffffff;
 }
-button.sidebar-item.active {
-    background-color: rgba(10, 132, 255, 0.22);
-    color: #5ac8fa;
+
+.pop-label {
+    font-size: 11px;
     font-weight: 600;
+    color: rgba(255, 255, 255, 0.42);
+    margin-top: 6px;
+    margin-bottom: 2px;
 }
 
-.provider-stat-row {
-    font-size: 11.5px;
-    color: rgba(235, 235, 245, 0.62);
-    padding: 2px 8px;
+checkbutton.pop-check {
+    color: rgba(255, 255, 255, 0.84);
+    font-size: 12.5px;
+    padding: 2px 0;
 }
 
-.cache-meter-box {
-    background-color: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    border-radius: 10px;
-    padding: 9px 10px;
-    margin-top: 8px;
-}
-
-/* Filter Chip Bar */
-.filter-bar {
-    background-color: #16161a;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-    padding: 8px 14px;
-}
-
-togglebutton.pill-chip {
+/* Custom Search Input (Pure macOS Field) */
+.search-shell {
     background-color: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    padding: 0 10px;
+    min-height: 30px;
+    transition: border-color 120ms ease, background-color 120ms ease;
+}
+.search-shell:focus-within {
+    background-color: rgba(255, 255, 255, 0.085);
+    border-color: rgba(10, 132, 255, 0.72);
+    box-shadow: 0 0 0 2px rgba(10, 132, 255, 0.18);
+}
+entry.search-input {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    outline: none;
+    color: rgba(255, 255, 255, 0.94);
+    caret-color: #0a84ff;
+    padding: 0;
+    min-height: 28px;
+}
+
+.traffic-group {
+    margin-right: 6px;
+}
+
+button.traffic {
+    min-width: 11px;
+    min-height: 11px;
+    padding: 0;
+    margin: 0 3px;
     border-radius: 999px;
-    padding: 3px 11px;
+    border: none;
+    box-shadow: none;
+    opacity: 0.85;
+    transition: opacity 120ms ease;
+}
+button.traffic:hover { opacity: 1.0; }
+button.traffic-close { background-color: #ff5f57; }
+button.traffic-min   { background-color: #febc2e; }
+button.traffic-max   { background-color: #28c840; }
+
+/* Minimal Flat Icon Buttons */
+button.icon-btn,
+togglebutton.icon-btn,
+menubutton.icon-btn > button {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    border-radius: 7px;
+    padding: 5px 7px;
+    min-height: 28px;
+    min-width: 28px;
+    color: rgba(255, 255, 255, 0.68);
+    transition: background-color 110ms ease, color 110ms ease;
+}
+button.icon-btn:hover,
+togglebutton.icon-btn:hover,
+menubutton.icon-btn > button:hover {
+    background-color: rgba(255, 255, 255, 0.075);
+    color: rgba(255, 255, 255, 0.96);
+}
+togglebutton.icon-btn:checked,
+button.icon-btn.active {
+    background-color: rgba(255, 255, 255, 0.11);
+    color: #ffffff;
+}
+
+/* Spotlight Search Field */
+entry.spotlight,
+searchentry.spotlight {
+    background-color: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    min-height: 30px;
+    padding: 0 10px;
+    color: rgba(255, 255, 255, 0.94);
+    caret-color: #0a84ff;
+    box-shadow: none;
+    transition: border-color 120ms ease, background-color 120ms ease;
+}
+searchentry.spotlight:focus-within {
+    background-color: rgba(255, 255, 255, 0.085);
+    border-color: rgba(10, 132, 255, 0.72);
+    box-shadow: 0 0 0 2px rgba(10, 132, 255, 0.18);
+}
+
+/* Hairline Resizable Split Dividers */
+paned > separator {
+    background-color: rgba(255, 255, 255, 0.065);
+    min-width: 1px;
+    min-height: 1px;
+    transition: background-color 120ms ease;
+}
+paned > separator:hover {
+    background-color: rgba(10, 132, 255, 0.55);
+}
+
+/* Sidebar */
+.sidebar {
+    background-color: #1b1b1e;
+    padding: 12px 8px;
+}
+
+.section-caption {
+    font-size: 11px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.36);
+    padding: 12px 10px 4px 10px;
+}
+
+button.nav-item {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    border-radius: 7px;
+    padding: 6px 10px;
+    min-height: 28px;
+    color: rgba(255, 255, 255, 0.74);
+    font-weight: 450;
+    transition: background-color 100ms ease, color 100ms ease;
+}
+button.nav-item:hover {
+    background-color: rgba(255, 255, 255, 0.055);
+    color: rgba(255, 255, 255, 0.94);
+}
+button.nav-item.active {
+    background-color: rgba(255, 255, 255, 0.10);
+    color: #ffffff;
+    font-weight: 550;
+}
+
+.nav-count {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.38);
+}
+
+/* Sub-toolbar (Segmented Control + Filter Popover + Sort) */
+.toolbar-strip {
+    background-color: #141416;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+    padding: 8px 16px;
+}
+
+/* macOS NSSegmentedControl */
+.segmented {
+    background-color: rgba(255, 255, 255, 0.055);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
+    padding: 2px;
+}
+
+togglebutton.seg-btn {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    border-radius: 6px;
+    padding: 3px 12px;
+    min-height: 24px;
+    font-size: 12px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.62);
+    transition: background-color 110ms ease, color 110ms ease;
+}
+togglebutton.seg-btn:hover {
+    color: rgba(255, 255, 255, 0.92);
+}
+togglebutton.seg-btn:checked {
+    background-color: rgba(255, 255, 255, 0.13);
+    color: #ffffff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+
+/* Subtle macOS Filter Popover */
+popover.filter-popover > contents {
+    background-color: #222226;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 12px;
+    padding: 12px 14px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+}
+
+button.subtle-btn,
+menubutton.subtle-btn > button,
+dropdown.subtle-dd > button {
+    background-color: rgba(255, 255, 255, 0.055);
+    border: 1px solid rgba(255, 255, 255, 0.075);
+    border-radius: 7px;
+    padding: 4px 10px;
     min-height: 26px;
     font-size: 12px;
     font-weight: 500;
-    color: rgba(245, 245, 247, 0.82);
+    color: rgba(255, 255, 255, 0.84);
     box-shadow: none;
 }
-togglebutton.pill-chip:hover {
-    background-color: rgba(255, 255, 255, 0.11);
+button.subtle-btn:hover,
+menubutton.subtle-btn > button:hover,
+dropdown.subtle-dd > button:hover {
+    background-color: rgba(255, 255, 255, 0.095);
 }
-togglebutton.pill-chip:checked {
-    background-color: #0a84ff;
-    border-color: #409cff;
-    color: #ffffff;
-    font-weight: 600;
+button.subtle-btn.has-active,
+menubutton.subtle-btn.has-active > button {
+    border-color: rgba(10, 132, 255, 0.60);
+    color: #64b5ff;
 }
 
-/* Main Grid Cards */
-.clip-card {
-    background-color: #1e1e23;
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    border-radius: 12px;
-    padding: 8px;
-    transition: all 130ms ease;
+/* Borderless Apple TV / Final Cut Clip Tiles */
+.clip-tile {
+    padding: 4px;
+    border-radius: 10px;
+    transition: background-color 110ms ease;
 }
-.clip-card:hover {
-    background-color: #25252c;
+.clip-tile:hover {
+    background-color: rgba(255, 255, 255, 0.035);
+}
+
+.thumb-wrap {
+    background-color: #0d0d0f;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    transition: border-color 110ms ease;
+}
+.clip-tile:hover .thumb-wrap {
     border-color: rgba(255, 255, 255, 0.16);
 }
-.clip-card.selected {
-    border-color: #0a84ff;
-    box-shadow: 0 0 0 2px rgba(10, 132, 255, 0.28);
+.clip-tile.selected .thumb-wrap {
+    border: 1.5px solid #0a84ff;
 }
 
-.thumb-frame {
-    background-color: #0d0d10;
+.dur-stamp {
+    background-color: rgba(0, 0, 0, 0.68);
+    color: rgba(255, 255, 255, 0.94);
+    border-radius: 5px;
+    padding: 1px 6px;
+    font-family: "SF Mono", "Adwaita Mono", monospace;
+    font-size: 10.5px;
+    font-weight: 500;
+}
+
+.tile-title {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.90);
+    margin-top: 5px;
+}
+
+.tile-sub {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.45);
+}
+
+/* Right Inspector */
+.inspector {
+    background-color: #18181b;
+    padding: 14px 16px;
+}
+
+.video-stage {
+    background-color: #08080a;
+    border-radius: 9px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.inspector-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.94);
+}
+
+.inspector-sub {
+    font-size: 11.5px;
+    color: rgba(255, 255, 255, 0.46);
+}
+
+.mono {
+    font-family: "SF Mono", "Adwaita Mono", monospace;
+    font-size: 11.5px;
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.mono-muted {
+    font-family: "SF Mono", "Adwaita Mono", monospace;
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.42);
+}
+
+/* Primary macOS Accent Action */
+button.primary-action {
+    background-color: #0a84ff;
+    border: none;
     border-radius: 8px;
-    min-height: 128px;
-}
-
-.card-title {
+    color: #ffffff;
+    padding: 7px 14px;
+    min-height: 32px;
     font-size: 12.5px;
     font-weight: 600;
-    color: #f5f5f7;
-    margin-top: 6px;
+    box-shadow: none;
+    transition: background-color 110ms ease;
 }
-
-.card-meta {
-    font-size: 11px;
-    color: rgba(235, 235, 245, 0.54);
+button.primary-action:hover {
+    background-color: #2191ff;
 }
-
-.pill-badge {
-    border-radius: 6px;
-    padding: 2px 6px;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.2px;
-}
-.badge-purple { background-color: rgba(191, 90, 242, 0.24); color: #da8fff; }
-.badge-blue   { background-color: rgba(10, 132, 255, 0.24); color: #64d2ff; }
-.badge-green  { background-color: rgba(48, 209, 88, 0.22);  color: #5de87c; }
-.badge-pink   { background-color: rgba(255, 55, 95, 0.24);  color: #ff7a95; }
-.badge-amber  { background-color: rgba(255, 159, 10, 0.24); color: #ffd479; }
-.badge-teal   { background-color: rgba(100, 210, 255, 0.20); color: #70d7ff; }
-.badge-dark   { background-color: rgba(0, 0, 0, 0.72); color: #ffffff; }
-.badge-res    { background-color: rgba(255, 255, 255, 0.12); color: #ffffff; }
-
-/* Right macOS Inspector & Embedded libmpv Player */
-.inspector-pane {
-    background-color: #19191e;
-    border-left: 1px solid rgba(255, 255, 255, 0.07);
-    padding: 12px 14px;
-}
-
-.mpv-frame {
-    background-color: #09090b;
-    border: 1px solid rgba(255, 255, 255, 0.10);
-    border-radius: 12px;
-}
-
-.mpv-canvas {
-    border-radius: 11px;
-}
-
-.mono-time {
-    font-family: "JetBrains Mono", "SF Mono", monospace;
-    font-size: 12px;
-    font-weight: 600;
-    color: #e5e5ea;
-}
-
-.slice-pill {
-    background-color: rgba(10, 132, 255, 0.20);
-    color: #64d2ff;
-    border-radius: 999px;
-    padding: 2px 9px;
-    font-family: "JetBrains Mono", "SF Mono", monospace;
-    font-size: 11.5px;
-    font-weight: 700;
-}
-
-button.macos-btn {
+button.primary-action:disabled {
     background-color: rgba(255, 255, 255, 0.08);
-    border: 1px solid rgba(255, 255, 255, 0.10);
+    color: rgba(255, 255, 255, 0.32);
+}
+
+button.secondary-action {
+    background-color: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 8px;
-    color: #f5f5f7;
-    padding: 5px 10px;
+    color: rgba(255, 255, 255, 0.88);
+    padding: 6px 11px;
+    min-height: 32px;
+    font-size: 12.5px;
     font-weight: 500;
     box-shadow: none;
+    transition: background-color 110ms ease;
 }
-button.macos-btn:hover {
-    background-color: rgba(255, 255, 255, 0.14);
+button.secondary-action:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+button.secondary-action:disabled {
+    opacity: 0.35;
+}
+button.secondary-action.copied {
+    background-color: rgba(48, 209, 88, 0.16);
+    border-color: rgba(48, 209, 88, 0.38);
+    color: #5de87c;
 }
 
-button.macos-primary {
-    background-color: #0a84ff;
-    border: 1px solid #409cff;
+/* Draggable File Row (Clean, Whole-Row Drag Target) */
+.drag-file-row {
+    background-color: rgba(255, 255, 255, 0.045);
+    border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 9px;
-    color: #ffffff;
-    padding: 8px 14px;
-    font-weight: 700;
-    box-shadow: none;
+    padding: 8px 10px;
+    transition: border-color 110ms ease, background-color 110ms ease;
 }
-button.macos-primary:hover {
-    background-color: #2492ff;
-}
-button.macos-primary:disabled {
-    background-color: rgba(10, 132, 255, 0.30);
-    color: rgba(255, 255, 255, 0.55);
+.drag-file-row:hover {
+    background-color: rgba(255, 255, 255, 0.075);
+    border-color: rgba(255, 255, 255, 0.18);
 }
 
-/* Bottom Draggable Ready Tray (macOS Dock Feel) */
-.ready-tray {
-    background-color: #18181d;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
-    padding: 8px 14px;
-    min-height: 62px;
+.empty-label {
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.30);
+    font-weight: 450;
 }
 
-.tray-chip {
-    background-color: #23232a;
-    border: 1px solid rgba(255, 255, 255, 0.11);
-    border-radius: 10px;
-    padding: 5px 9px;
-}
-.tray-chip:hover {
-    border-color: #0a84ff;
-    background-color: #2a2a33;
-}
-.tray-chip.pinned {
-    border-color: rgba(255, 214, 10, 0.55);
+.empty-icon {
+    color: rgba(255, 255, 255, 0.16);
 }
 
-.toast-banner {
-    background-color: rgba(28, 28, 34, 0.94);
-    border: 1px solid rgba(10, 132, 255, 0.45);
-    border-radius: 999px;
-    padding: 7px 16px;
-    color: #ffffff;
-    font-weight: 600;
-    font-size: 12.5px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+separator.hairline {
+    background-color: rgba(255, 255, 255, 0.065);
+    min-height: 1px;
 }

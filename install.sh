@@ -38,7 +38,7 @@ EOF
 
 if [[ "${1:-}" != "--from-source" && -f "${SCRIPT_DIR}/target/release/clipforge" ]]; then
   echo "Installing local release binary..."
-  cp "${SCRIPT_DIR}/target/release/clipforge" "${BIN_DIR}/clipforge"
+  install -m 755 "${SCRIPT_DIR}/target/release/clipforge" "${BIN_DIR}/clipforge"
 elif [[ "${1:-}" != "--from-source" && "$(uname -m)" == "x86_64" ]]; then
   echo "Downloading latest ClipForge release for Linux x86_64..."
   TMP_DIR="$(mktemp -d)"
@@ -46,17 +46,17 @@ elif [[ "${1:-}" != "--from-source" && "$(uname -m)" == "x86_64" ]]; then
   if curl -fsSL "https://github.com/${REPO}/releases/latest/download/clipforge-linux-x86_64.tar.gz" \
       -o "${TMP_DIR}/clipforge.tar.gz"; then
     tar -xzf "${TMP_DIR}/clipforge.tar.gz" -C "$TMP_DIR"
-    cp "${TMP_DIR}/clipforge" "${BIN_DIR}/clipforge"
+    install -m 755 "${TMP_DIR}/clipforge" "${BIN_DIR}/clipforge"
   else
     echo "Release download unavailable; building from source..."
     git clone --depth 1 "https://github.com/${REPO}.git" "${TMP_DIR}/src"
     (cd "${TMP_DIR}/src" && cargo build --release)
-    cp "${TMP_DIR}/src/target/release/clipforge" "${BIN_DIR}/clipforge"
+    install -m 755 "${TMP_DIR}/src/target/release/clipforge" "${BIN_DIR}/clipforge"
   fi
 else
   echo "Building ClipForge from source..."
   (cd "$SCRIPT_DIR" && cargo build --release)
-  cp "${SCRIPT_DIR}/target/release/clipforge" "${BIN_DIR}/clipforge"
+  install -m 755 "${SCRIPT_DIR}/target/release/clipforge" "${BIN_DIR}/clipforge"
 fi
 
 install_assets

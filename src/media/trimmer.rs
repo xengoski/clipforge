@@ -80,6 +80,7 @@ pub async fn resolve_stream_urls(
 /// Zero-waste byte-range trimmer:
 /// Places `-ss <start>` BEFORE `-i <direct_url>` so FFmpeg issues HTTP Range requests
 /// and ONLY downloads the selected [start..end] slice at full quality (up to 4K 60fps).
+/// If `custom_dest` is provided, writes directly to that path (e.g. `~/Downloads` or Save As target).
 pub async fn trim_and_grab(
     clip: &ClipResult,
     category_slug: &str,
@@ -88,20 +89,27 @@ pub async fn trim_and_grab(
     codec: ExportCodec,
     cache: &CacheManager,
 ) -> Result<CachedClip, String> {
+    trim_to_destination(clip, category_slug, start_secs, end_secs, codec, cache, None).await
+}
+
+pub async fn trim_to_destination(
+    clip: &ClipResult,
+    category_slug: &str,
+    start_secs: f64,
+    end_secs: f64,
+    codec: ExportCodec,
+    cache: &CacheManager,
+    custom_dest: Option<PathBuf>,
+) -> Result<CachedClip, String> {
     let start = start_secs.max(0.0);
     let duration = (end_secs - start).max(0.5);
 
     // Resolve full-quality direct stream URL (0 video bytes downloaded!)
     let stream = resolve_stream_urls(clip, None).await?;
 
-    let out_dir = AppConfig::clips_cache_dir();
-    tokio::fs::create_dir_all(&out_dir)
-        .await
-        .map_err(|e| e.to_string())?;
-
     let slug = sanitize_filename(&clip.title);
     let hash = short_hash(&format!("{}_{:.2}_{:.2}_{:?}", clip.id, start, end_secs, codec));
-    let filename = format!(
+    let default_filename = format!(
         "{}_{:04.1}s-{:04.1}s_{}.{}",
         slug,
         start,
@@ -109,7 +117,22 @@ pub async fn trim_and_grab(
         hash,
         codec.extension()
     );
-    let out_path: PathBuf = out_dir.join(filename);
+
+    let (out_path, is_user_saved) = match custom_dest {
+        Some(p) => {
+            if let Some(parent) = p.parent() {
+                let _ = tokio::fs::create_dir_all(parent).await;
+            }
+            (p, true)
+        }
+        None => {
+            let out_dir = AppConfig::clips_cache_dir();
+            tokio::fs::create_dir_all(&out_dir)
+                .await
+                .map_err(|e| e.to_string())?;
+            (out_dir.join(default_filename), false)
+        }
+    };
 
     let start_arg = format!("{start:.3}");
     let dur_arg = format!("{duration:.3}");
@@ -223,12 +246,21 @@ pub async fn trim_and_grab(
         size_bytes: meta.len(),
         start_secs: start,
         end_secs: start + duration,
-        pinned: false,
+        pinned: is_user_saved,
         created_at: unix_now(),
     };
 
     cache.register_clip(cached.clone())?;
     Ok(cached)
+}
+
+pub fn suggested_download_path(title: &str, start: f64, end: f64, codec: ExportCodec) -> PathBuf {
+    let dl_dir = dirs::download_dir()
+        .or_else(dirs::video_dir)
+        .unwrap_or_else(AppConfig::clips_cache_dir);
+    let slug = sanitize_filename(title);
+    let fname = format!("{slug}_{:.1}s-{:.1}s.{}", start.max(0.0), end.max(0.5), codec.extension());
+    dl_dir.join(fname)
 }
 
 fn sanitize_filename(title: &str) -> String {

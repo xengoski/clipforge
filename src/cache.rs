@@ -197,6 +197,7 @@ impl CacheManager {
         Ok(())
     }
 
+    #[allow(dead_code)]
     pub fn cache_usage_bytes(&self) -> (u64, u64) {
         let clips = self.list_clips();
         let temp_bytes: u64 = clips.iter().filter(|c| !c.pinned).map(|c| c.size_bytes).sum();
